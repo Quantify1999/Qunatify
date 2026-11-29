@@ -139,12 +139,22 @@
     }
     throw new Error('JSON padh nahi paya');
   }
+  const TAGRE = /(?:\b(?:19|20)\d{2}\b|\bshift\b|\bssc\b|\bcgl\b|\bchsl\b|\bmts\b|\bupsc\b|\bcds\b|\bnda\b|\brrb\b|\bntpc\b|\bibps\b|\bsbi\b|\bcapf\b|\bcpo\b|\bexam\b|\bprelims?\b|\bmains?\b|\btier\b|\bpyq\b)/i;
+  function cleanTag(str) {                               // option/question ke END ka "(CDS 2026 ... (Shift-I))" jaisa source tag hatao
+    let t = String(str || '');
+    for (let i = 0; i < 4; i++) {
+      const m = t.match(/\s*[\(\[]((?:[^()\[\]]|[\(\[][^()\[\]]*[\)\]])*)[\)\]]\s*$/);
+      if (!m || !TAGRE.test(m[1])) break;
+      t = t.slice(0, m.index).trim();
+    }
+    return t;
+  }
   function rankModels(names) {
     const bad = /(image|tts|audio|live|embed|robot|computer|imagen|veo|gemma|aqa|learnlm|native)/i;
     const sc = n => (/flash-lite/i.test(n) ? 0 : /flash/i.test(n) ? 1 : 2) + (/preview|exp|latest/i.test(n) ? 0.5 : 0);
     return names.filter(n => /gemini/i.test(n) && !bad.test(n)).sort((a, b) => sc(a) - sc(b) || b.localeCompare(a));
   }
-  window.PGen = { keyMap, linesFrom, dropRepeated, splitInline, chainSplit, parseMCQ, parseKeySeq, markSets, loose, rankModels };
+  window.PGen = { cleanTag, keyMap, linesFrom, dropRepeated, splitInline, chainSplit, parseMCQ, parseKeySeq, markSets, loose, rankModels };
   if (typeof document === 'undefined' || !document.getElementById) return;
 
   // ================= PDF / GEMINI =================
@@ -273,7 +283,28 @@ Rules: do not skip any question; keep the original order; keep Hindi exactly in 
   }
 
   // ================= UI =================
-  let Q = [], SETS = 1;
+  let Q = [], SETS = 1, PLAN = [];
+  const cleanQ = q => { q.q = cleanTag(q.q); q.qh = cleanTag(q.qh); q.opts = q.opts.map(cleanTag); if (q.optsh) q.optsh = q.optsh.map(cleanTag); };
+  const letterOf = i => { let r = '', n = i; do { r = String.fromCharCode(65 + n % 26) + r; n = Math.floor(n / 26) - 1; } while (n >= 0); return r; };
+  function mkGroups(list) {                              // "Kaise todna hai" ke hisaab se questions ke groups
+    const mode = $('pg-smode').value;
+    if (mode === 'size') { const N = Math.max(1, +$('pg-size').value || 50), out = []; for (let i = 0; i < list.length; i += N) out.push(list.slice(i, i + N)); return out; }
+    if (mode === 'auto') { const m = new Map(); list.forEach(q => { const k = q.set || 0; if (!m.has(k)) m.set(k, []); m.get(k).push(q); }); return [...m.keys()].sort((a, b) => a - b).map(k => m.get(k)); }
+    return list.length ? [list] : [];
+  }
+  function renderPlan(reset) {                           // test banne se pehle: kitne tests, kaun se naam, kitne questions
+    if (!$('pg-plan')) return;
+    const list = Q.filter(q => q.inc && q.ans >= 0), gs = mkGroups(list), title = $('pg-title').value.trim(), tpl = $('pg-tpl').value || '{title} Set {n}', st = +$('pg-start').value || 1;
+    const hasKey = /\{(n|letter|first|last)\}/.test(tpl), mode = $('pg-smode').value, old = PLAN;
+    PLAN = gs.map((g, i) => {
+      if (!reset && old[i] && old[i].edited) return { qs: g, name: old[i].name, edited: true };
+      const nm = (gs.length === 1 && mode === 'one') ? title : tpl.replace(/\{title\}/g, title).replace(/\{n\}/g, st + i).replace(/\{letter\}/g, letterOf(i)).replace(/\{first\}/g, g[0].n ?? '').replace(/\{last\}/g, g[g.length - 1].n ?? '').replace(/\{count\}/g, g.length);
+      return { qs: g, name: (gs.length > 1 && !hasKey ? nm + ' ' + (st + i) : nm).trim(), edited: false };
+    });
+    const miss = Q.filter(q => q.inc && q.ans < 0).length;
+    $('pg-plan').innerHTML = `<div style="font-size:13px;margin:6px 0"><b>${PLAN.length}</b> test banenge, kul <b>${list.length}</b> questions${miss ? ` (${miss} bina answer wale ${$('pg-skip').checked ? 'chhod diye jaayenge' : 'abhi baaki hain'})` : ''}${SETS > 1 && mode !== 'auto' ? `<br><span style="color:var(--muted)">Numbering ${SETS} baar restart hui hai. Alag tests chahiye to "Kaise todna hai" me "Numbering restart" chuno.</span>` : ''}</div>` +
+      (PLAN.length ? `<div style="max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px">${PLAN.map((p, i) => `<div class="row" style="margin:3px 0"><input type="text" data-pi="${i}" value="${esc(p.name)}" style="flex:1;min-width:150px"><span style="font-size:12px;color:var(--muted);white-space:nowrap">${p.qs.length} Qs</span></div>`).join('')}</div>` : '');
+  }
   function build() {
     if ($('pg-box')) return;
     const anchor = document.querySelector('.box[data-tab="imp"]') || ($('t-add') && $('t-add').closest('.box')); if (!anchor) return;
@@ -281,6 +312,7 @@ Rules: do not skip any question; keep the original order; keep Hindi exactly in 
     box.innerHTML = `<h3>📄 Kisi bhi PDF se questions (Auto)</h3>
 <p style="font-size:13px;color:var(--muted);margin:4px 0 8px">PDF daalo → <b>Padho</b> → review karke galtiyan theek karo → <b>Import</b>. Ek PDF me kai sets hon to har set ka alag test ban sakta hai.</p>
 <div class="row"><label>Mode <select id="pg-mode"><option value="text">Text (free, bina key — English text-PDF)</option><option value="gem">Gemini (Hindi / scanned / diagram)</option></select></label></div>
+<div class="row"><label><input type="checkbox" id="pg-clean" checked> Option/question ke end se (exam, shift, date) wala tag hatao</label></div>
 <div id="pg-gbox" style="display:none">
 <div class="row"><label>Gemini key <input type="password" id="pg-key" placeholder="AIza..." style="min-width:220px"></label><button class="btn-s ghost" id="pg-ksave" type="button">Save</button><button class="btn-s ghost" id="pg-mlist" type="button">Models laao</button></div>
 <div class="row"><label>Model <select id="pg-model"></select></label><label>Pages/hissa <input type="number" id="pg-chunk" value="6" min="1" max="30" style="width:70px"></label><label>Gap (sec) <input type="number" id="pg-gap" value="4" min="0" max="30" style="width:70px"></label></div>
@@ -293,7 +325,11 @@ Rules: do not skip any question; keep the original order; keep Hindi exactly in 
 <h4 style="margin:12px 0 6px">Import</h4>
 <div class="row"><label>Test <select id="pg-test"></select></label><span style="font-size:12px;color:var(--muted)">ya naya:</span></div>
 <div class="row"><input type="text" id="pg-title" placeholder="Naye test ka naam (kai sets ho to 'naam · Set 1, Set 2...')"><label>Section <select id="pg-sec"></select></label></div>
-<div class="row"><label><input type="checkbox" id="pg-split" checked> Kai sets ho to alag-alag tests banao</label><label><input type="checkbox" id="pg-free"> Free</label><label><input type="checkbox" id="pg-pub"> Publish</label><label><input type="checkbox" id="pg-skip"> Bina answer wale chhod do</label></div>
+<div class="row"><label>Kaise todna hai <select id="pg-smode"><option value="one">Sab ek hi test me</option><option value="size">Har test me N questions</option><option value="auto">Numbering restart hone par (auto)</option></select></label><label id="pg-sizew" style="display:none">N <input type="number" id="pg-size" value="50" min="1" style="width:80px"></label></div>
+<div class="row"><label>Naam format <input type="text" id="pg-tpl" value="{title} Set {n}" style="min-width:190px"></label><label>Shuru number <input type="number" id="pg-start" value="1" style="width:70px"></label><button class="btn-s ghost" id="pg-clean-now" type="button">Tag abhi hatao</button></div>
+<p style="font-size:12px;color:var(--muted);margin:0 0 6px">Naam me chal jaate hain: {title} {n} {letter} {first} {last} {count}. Neeche har test ka naam badal bhi sakte ho.</p>
+<div id="pg-plan"></div>
+<div class="row"><label><input type="checkbox" id="pg-free"> Free</label><label><input type="checkbox" id="pg-pub"> Publish</label><label><input type="checkbox" id="pg-skip"> Bina answer wale chhod do</label></div>
 <div class="row"><button class="btn-s" id="pg-import" type="button">Import karo</button><span id="pg-count"></span></div></div>
 <div id="pg-rev"></div>`;
     anchor.insertAdjacentElement('afterend', box);
@@ -327,16 +363,23 @@ Rules: do not skip any question; keep the original order; keep Hindi exactly in 
       try {
         log('Shuru...');
         const r = mode === 'text' ? await runText(f, kf, log) : await runGemini(f, kf, o, log);
-        Q = r.qs; SETS = Q.length ? Math.max(...Q.map(q => q.set || 0)) + 1 : 0;
+        Q = r.qs; SETS = Q.length ? Math.max(...Q.map(q => q.set || 0)) + 1 : 0; if ($('pg-clean').checked) Q.forEach(cleanQ);
         if (r.info) add(r.info);
         if (r.warn) add('⚠ ' + r.warn);
         if (!Q.length) { add(mode === 'text' ? 'Koi question nahi mila. Ye PDF scanned/image wali ya alag layout ki lagti hai — Gemini mode try karo.' : 'Koi question nahi mila.'); return; }
         const noAns = Q.filter(q => q.ans < 0).length;
         add(`✅ ${Q.length} questions mile${SETS > 1 ? `, ${SETS} sets` : ''}. Bina answer: ${noAns}. Neeche review karo, phir Import.`);
-        $('pg-imp').style.display = ''; renderReview();
+        if (SETS > 1) add(`ℹ Numbering ${SETS} baar restart hui. Alag tests chahiye to Import me "Kaise todna hai" chuno (abhi default: sab ek hi test).`);
+        $('pg-imp').style.display = ''; renderPlan(true); renderReview();
       } catch (e) { add('❌ ' + (e.message || e)); } finally { btn.disabled = false; }
     };
     $('pg-import').onclick = doImport;
+    const planChanged = () => { $('pg-sizew').style.display = $('pg-smode').value === 'size' ? '' : 'none'; renderPlan(true); };
+    ['pg-smode', 'pg-size', 'pg-tpl', 'pg-start', 'pg-title'].forEach(id => $(id).addEventListener('input', planChanged));
+    $('pg-smode').addEventListener('change', planChanged);   // text fields par sirf 'input' (change se list dobara ban kar tap kharab hota tha)
+    $('pg-skip').addEventListener('change', () => renderPlan(false));
+    $('pg-clean-now').onclick = () => { Q.forEach(cleanQ); renderReview(); add('Source tag hata diye.'); };
+    $('pg-plan').addEventListener('input', e => { const i = e.target.dataset.pi; if (i != null && PLAN[+i]) { PLAN[+i].name = e.target.value; PLAN[+i].edited = true; } });
 
     // review events (delegation)
     const rev = $('pg-rev');
@@ -349,10 +392,11 @@ Rules: do not skip any question; keep the original order; keep Hindi exactly in 
       const c = e.target.closest('.pgc'); if (!c) return; const q = Q[+c.dataset.i], f = e.target.dataset.f;
       if (f === 'ans') { q.ans = +e.target.value; c.classList.toggle('pg-bad', q.ans < 0); }
       if (f === 'inc') { q.inc = e.target.checked; c.style.opacity = q.inc ? 1 : 0.45; }
+      if (f === 'ans' || f === 'inc') renderPlan(false);
     });
     rev.addEventListener('click', async e => {
       const b = e.target.closest('[data-a]'); if (!b) return; const c = b.closest('.pgc'), q = Q[+c.dataset.i], a = b.dataset.a;
-      if (a === 'del') { q.inc = false; c.querySelector('[data-f=inc]').checked = false; c.style.opacity = 0.45; return; }
+      if (a === 'del') { q.inc = false; c.querySelector('[data-f=inc]').checked = false; c.style.opacity = 0.45; renderPlan(false); return; }
       if (!q.diag) return;
       if (a === 'big') q.diag.pad = Math.min(300, q.diag.pad + 20); if (a === 'small') q.diag.pad = Math.max(-200, q.diag.pad - 20);
       if (a === 'full') { q.diag.box = [0, 0, 1000, 1000]; q.diag.pad = 0; }
@@ -384,13 +428,13 @@ Rules: do not skip any question; keep the original order; keep Hindi exactly in 
     const inc = Q.filter(q => q.inc); if (!inc.length) return alert('Koi question select nahi');
     const miss = inc.filter(q => q.ans < 0);
     if (miss.length && !$('pg-skip').checked) return alert(`${miss.length} questions ka answer nahi hai (laal border wale). Answer chuno, ya "Bina answer wale chhod do" tick karo.`);
-    const list = inc.filter(q => q.ans >= 0), sets = [...new Set(list.map(q => q.set || 0))].sort((a, b) => a - b);
-    const split = $('pg-split').checked && sets.length > 1, existing = $('pg-test').value, title = $('pg-title').value.trim();
-    if (!existing && !title) return alert('Test chuno ya naye test ka naam likho');
-    if (split && existing) return alert('Kai sets alag tests me tabhi jaayenge jab "naya test" ho (naam likho, purana test mat chuno)');
+    renderPlan(false); const existing = $('pg-test').value;
+    if (!PLAN.length) return alert('Import ke liye koi question nahi bacha');
+    if (existing && PLAN.length > 1) return alert('Kai tests tabhi ban sakte hain jab "naya test" ho. "Kaise todna hai" me "Sab ek hi test me" chuno, ya purana test mat chuno.');
+    if (!existing && PLAN.some(p => !p.name.trim())) return alert('Har test ka naam bharo (upar title ya neeche list me)');
     const btn = $('pg-import'); btn.disabled = true; const say = m => { $('pg-count').textContent = m; };
     try {
-      const groups = split ? sets.map(s => ({ title: `${title} · Set ${s + 1}`, qs: list.filter(q => (q.set || 0) === s) })) : [{ title, qs: list }];
+      const groups = PLAN.map(p => ({ title: p.name.trim(), qs: p.qs }));
       let done = 0;
       for (const g of groups) {
         let test_id = existing, base = 0;
@@ -412,6 +456,6 @@ Rules: do not skip any question; keep the original order; keep Hindi exactly in 
     } catch (e) { say('❌ ' + (e.message || e)); } finally { btn.disabled = false; }
   }
 
-  window.PGen.load = qs => { Q = qs; SETS = Q.length ? Math.max(...Q.map(q => q.set || 0)) + 1 : 0; $('pg-imp').style.display = ''; return renderReview(); };
+  window.PGen.load = qs => { Q = qs; SETS = Q.length ? Math.max(...Q.map(q => q.set || 0)) + 1 : 0; $('pg-imp').style.display = ''; renderPlan(true); return renderReview(); };
   const go = () => { if ($('t-add')) build(); else setTimeout(go, 400); }; go();
 })();
