@@ -80,6 +80,8 @@ section{padding:72px 0}
 .av{width:42px;height:42px;border-radius:50%;background:var(--pri);display:grid;place-items:center;font-weight:800}
 .who b{display:block;font-size:14.5px}.who small{color:#9FB0C9;font-size:12.5px}
 .st{color:var(--star);letter-spacing:2px;font-size:14px}
+.rs{color:var(--star);letter-spacing:3px;font-size:17px}.rs i{color:#4A5D7C;font-style:normal}
+.t p{min-height:48px}
 footer{background:var(--navy);color:#9FB0C9;text-align:center;font-size:13px;padding:22px;border-top:1px solid rgba(255,255,255,.1)}
 @media(max-width:900px){.hero .wrap{grid-template-columns:1fr;gap:36px;padding-top:40px}.nav{display:none}.feat,.browse{grid-template-columns:1fr 1fr}.t{width:290px}}
 @media(max-width:520px){.feat,.browse{grid-template-columns:1fr}.lcard{padding:26px 20px}.reg{display:none}}
@@ -126,6 +128,9 @@ footer{background:var(--navy);color:#9FB0C9;text-align:center;font-size:13px;pad
   <div class="browse" id="browse"></div>
 </div></section>
 
+<section class="tm" id="reviews" hidden><div class="wrap"><div class="h"><h3 id="rt"></h3><p id="rs"></p></div></div>
+  <div class="track" id="track"></div>
+</section>
 </main>
 <footer id="foot"></footer>
 
@@ -148,6 +153,7 @@ if(Q.login){$("lt").textContent=Q.login.title;$("ls").textContent=Q.login.sub}
 $("feat").innerHTML=(Q.features||[]).map(function(f){return '<div class="f">'+ic(f.icon)+'<div><b>'+esc(f.t)+'</b><span>'+esc(f.d)+'</span></div></div>'}).join("");
 var B=Q.browse||{};$("bt").textContent=B.title||"";$("bs").textContent=B.sub||"";
 $("browse").innerHTML=(B.items||[]).map(function(b){return '<a class="b" href="'+esc(b.h)+'">'+ic(b.icon)+esc(b.t)+'</a>'}).join("");
+var R=Q.reviews||{};$("rt").textContent=R.title||"";$("rs").textContent=R.sub||"";
 $("foot").textContent=Q.footer||"";
 var eye=$("eye"),pw=$("pass");
 eye.onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";eye.textContent=s?"Hide":"Show"};
@@ -156,5 +162,5 @@ eye.onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";ey
 <script src="supabase-lib.min.js"></script>
 <script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
 <script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
-<script src="supabase.js"></script><script src="auth.js"></script>
+<script src="supabase.js"></script><script src="auth.js"></script><script src="reviews-live.js"></script>
 </body></html>
