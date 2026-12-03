@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head>
+<html lang="en"><head><!-- build 20261203-white-rail -->
 <meta charset="UTF-8">
 <link rel="preconnect" href="https://hqrzjltedigoujxwkubp.supabase.co" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -68,41 +68,38 @@ section{padding:72px 0}
 .b{display:flex;flex-direction:column;gap:18px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px;font-weight:700;transition:border-color .15s,transform .15s}
 .b:hover{border-color:var(--pri);transform:translateY(-3px)}
 /* testimonials */
-.tm{background:var(--navy);color:#fff;overflow:hidden}
-.tm .h p{color:#9FB0C9}
-.track{display:flex;gap:20px;width:max-content;animation:run 55s linear infinite}
-.track:hover{animation-play-state:paused}
-@keyframes run{to{transform:translateX(-50%)}}
-.t{width:360px;flex:none;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:26px}
-.t .q{font-size:46px;line-height:.6;color:#5C9BFF;font-weight:800}
-.t p{margin:10px 0 18px;font-size:15px;color:#DCE6F5;line-height:1.65}
-.who{display:flex;align-items:center;gap:12px}
-.av{width:42px;height:42px;border-radius:50%;background:var(--pri);display:grid;place-items:center;font-weight:800}
-.who b{display:block;font-size:14.5px}.who small{color:#9FB0C9;font-size:12.5px}
-.st{color:var(--star);letter-spacing:2px;font-size:14px}
-.rs{color:var(--star);letter-spacing:3px;font-size:17px}.rs i{color:#4A5D7C;font-style:normal}
-.t p{min-height:48px}
+.tm{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.hd{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}.hd .h{margin-bottom:26px}
+.arr{display:flex;gap:8px;margin-bottom:26px}.arr button{width:40px;height:40px;border-radius:10px;border:1.5px solid var(--pri);background:var(--card);color:var(--pri);font-size:18px;cursor:pointer}.arr button:hover{background:var(--pri);color:#fff}
+.rail{display:flex;gap:20px;overflow-x:auto;padding:6px max(24px,calc((100vw - 1132px)/2)) 24px;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
+.t{flex:none;width:340px;background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 8px 24px rgba(11,37,69,.06)}
+.t p{margin:12px 0 18px;font-size:15px;color:var(--ink);line-height:1.65;min-height:48px}
+.rs{color:var(--star);letter-spacing:3px;font-size:17px}.rs i{color:#C9D3E3;font-style:normal}
+.who{display:flex;align-items:center;gap:12px}.av{flex:none;width:42px;height:42px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;font-weight:800}
+.who b{display:block;font-size:14.5px}.who small{color:var(--mut);font-size:12.5px}
+.himg{display:block;max-width:100%;max-height:320px;margin-top:24px;border-radius:16px;box-shadow:0 14px 34px rgba(11,37,69,.16)}.himg[hidden]{display:none}
+.gal{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.gal img{width:64px;height:64px;border-radius:50%;object-fit:cover;border:3px solid var(--card);box-shadow:0 4px 14px rgba(11,37,69,.18)}
 footer{background:var(--navy);color:#9FB0C9;text-align:center;font-size:13px;padding:22px;border-top:1px solid rgba(255,255,255,.1)}
 @media(max-width:900px){.hero .wrap{grid-template-columns:1fr;gap:36px;padding-top:40px}.nav{display:none}.feat,.browse{grid-template-columns:1fr 1fr}.t{width:290px}}
 @media(max-width:520px){.feat,.browse{grid-template-columns:1fr}.lcard{padding:26px 20px}.reg{display:none}}
-@media(prefers-reduced-motion:reduce){.track{animation:none;overflow-x:auto;width:auto}}
 </style>
 </head><body data-page="login">
 
 <header class="top"><div class="wrap">
-  <a class="logo" href="index.html"><i>Q</i><span id="brand">Quantify</span></a>
+  <a class="logo" href="index.html"><i id="lgm">Q</i><span id="brand">Quantify</span></a>
   <nav class="nav" id="nav"></nav><div class="sp"></div>
   <button class="theme-btn" type="button">🌙</button>
   <a class="reg" href="signup.html">Register</a>
 </div></header>
 
 <main>
-<div class="hero"><div class="wrap">
+<div class="hero" id="hero"><div class="wrap">
   <div>
     <span class="badge" id="badge"></span>
     <h1><b id="t1" style="font-weight:inherit"></b><span id="t2"></span></h1>
     <p class="sub" id="sub"></p>
     <blockquote class="quote" style="margin:0"><p id="qt"></p><small id="qb"></small></blockquote>
+    <img id="himg" class="himg" alt="" hidden><div class="gal" id="gal"></div>
   </div>
 
   <div class="lcard">
@@ -128,16 +125,16 @@ footer{background:var(--navy);color:#9FB0C9;text-align:center;font-size:13px;pad
   <div class="browse" id="browse"></div>
 </div></section>
 
-<section class="tm" id="reviews" hidden><div class="wrap"><div class="h"><h3 id="rt"></h3><p id="rs"></p></div></div>
-  <div class="track" id="track"></div>
+<section class="tm" id="reviews" hidden><div class="wrap hd"><div class="h"><h3 id="rt"></h3><p id="rs"></p></div><div class="arr"><button type="button" id="rp" aria-label="Previous">&larr;</button><button type="button" id="rn" aria-label="Next">&rarr;</button></div></div>
+  <div class="rail" id="rail"></div>
 </section>
 </main>
 <footer id="foot"></footer>
 
-<script src="login-content.js"></script>
+<script src="login-content.js?v=20261203"></script>
 <script>
 (function(){
-var Q=window.QX||{},H=Q.hero||{};
+function render(Q){var H=Q.hero||{};
 var $=function(i){return document.getElementById(i)};
 var esc=function(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
 var P={file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
@@ -155,8 +152,18 @@ var B=Q.browse||{};$("bt").textContent=B.title||"";$("bs").textContent=B.sub||""
 $("browse").innerHTML=(B.items||[]).map(function(b){return '<a class="b" href="'+esc(b.h)+'">'+ic(b.icon)+esc(b.t)+'</a>'}).join("");
 var R=Q.reviews||{};$("rt").textContent=R.title||"";$("rs").textContent=R.sub||"";
 $("foot").textContent=Q.footer||"";
+var I=Q.images||{},lg=$("lgm");lg.innerHTML=I.logo?"":"Q";lg.style.background=I.logo?"none":"";
+if(I.logo){var lm=document.createElement("img");lm.src=I.logo;lm.alt="";lm.style.cssText="width:34px;height:34px;border-radius:9px;object-fit:cover";lg.appendChild(lm)}
+var hi=$("himg");if(I.hero){hi.src=I.hero;hi.hidden=false}else{hi.hidden=true}
+var gl=$("gal");gl.innerHTML="";(I.gallery||[]).forEach(function(g){var a=document.createElement("img");a.src=g;a.alt="";gl.appendChild(a)});
+$("hero").style.backgroundImage=I.bg?'linear-gradient(rgba(242,247,255,.9),rgba(242,247,255,.9)),url("'+I.bg+'")':"";$("hero").style.backgroundSize="cover";
 var eye=$("eye"),pw=$("pass");
 eye.onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";eye.textContent=s?"Hide":"Show"};
+}
+var Qs=window.QX||{};
+try{if(/preview/.test(location.search)){var dr=localStorage.getItem("qx_draft");if(dr)Qs=JSON.parse(dr)}}catch(e){}
+render(Qs);
+window.addEventListener("storage",function(e){if(e.key==="qx_draft"&&e.newValue){try{render(JSON.parse(e.newValue))}catch(x){}}});
 })();
 </script>
 <script src="supabase-lib.min.js"></script>
@@ -165,13 +172,27 @@ eye.onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";ey
 <script src="supabase.js"></script><script src="auth.js"></script><script>
 // Approved student reviews (same source as admin.html: sb.rpc('public_reviews')) -> auto-scrolling strip
 (function () {
-  // If any other script still injects the old grid (.rvg), remove it
   var kill = function () { document.querySelectorAll('.rvg').forEach(function (e) { e.remove(); }); };
   new MutationObserver(kill).observe(document.documentElement, { childList: true, subtree: true });
   kill();
+  function auto(el) {
+    var pos = 0, dir = 1, paused = false, timer;
+    var go = function () { clearTimeout(timer); timer = setTimeout(function () { pos = el.scrollLeft; paused = false; }, 2500); };
+    var bump = function () { paused = true; go(); };
+    ['touchstart', 'pointerdown', 'wheel'].forEach(function (e) { el.addEventListener(e, bump, { passive: true }); });
+    document.getElementById('rp').onclick = function () { bump(); el.scrollBy({ left: -360, behavior: 'smooth' }); };
+    document.getElementById('rn').onclick = function () { bump(); el.scrollBy({ left: 360, behavior: 'smooth' }); };
+    (function tick() {
+      if (!paused) {
+        var max = el.scrollWidth - el.clientWidth;
+        if (max > 0) { pos += dir * 0.7; if (pos >= max) { pos = max; dir = -1; } else if (pos <= 0) { pos = 0; dir = 1; } el.scrollLeft = pos; }
+      }
+      requestAnimationFrame(tick);
+    })();
+  }
   function run() {
-    var sec = document.getElementById('reviews'), track = document.getElementById('track');
-    if (!sec || !track) return;
+    var sec = document.getElementById('reviews'), rail = document.getElementById('rail');
+    if (!sec || !rail) return;
     var tries = 0;
     (function wait() {
       var client = (typeof sb !== 'undefined') ? sb : null;
@@ -181,16 +202,14 @@ eye.onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";ey
         var d = res.data;
         if (!d || !d.length) { console.warn('[reviews] no approved reviews returned'); return; }
         var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-        var card = function (r) {
+        rail.innerHTML = d.map(function (r) {
           var n = Math.max(0, Math.min(5, +r.stars || 0)), nm = String(r.name || 'Student').trim();
-          var body = r.feedback ? esc(r.feedback) : '<span style="color:#9FB0C9">Rated ' + n + ' out of 5</span>';
+          var body = r.feedback ? esc(r.feedback) : '<span style="color:var(--mut)">Rated ' + n + ' out of 5</span>';
           return '<article class="t"><div class="rs">' + '\u2605'.repeat(n) + '<i>' + '\u2605'.repeat(5 - n) + '</i></div><p>' + body + '</p>' +
             '<div class="who"><div class="av">' + esc(nm.charAt(0).toUpperCase()) + '</div><div><b>' + esc(nm) + '</b><small>Quantify student</small></div></div></article>';
-        };
-        var one = d.map(card).join(''), half = '';
-        for (var i = 0; i < Math.max(1, Math.ceil(6 / d.length)); i++) half += one;
-        track.innerHTML = half + half;
+        }).join('');
         sec.hidden = false;
+        auto(rail);
       });
     })();
   }
