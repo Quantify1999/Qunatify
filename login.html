@@ -162,5 +162,39 @@ eye.onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";ey
 <script src="supabase-lib.min.js"></script>
 <script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
 <script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
-<script src="supabase.js"></script><script src="auth.js"></script><script src="reviews-live.js"></script>
+<script src="supabase.js"></script><script src="auth.js"></script><script>
+// Approved student reviews (same source as admin.html: sb.rpc('public_reviews')) -> auto-scrolling strip
+(function () {
+  // If any other script still injects the old grid (.rvg), remove it
+  var kill = function () { document.querySelectorAll('.rvg').forEach(function (e) { e.remove(); }); };
+  new MutationObserver(kill).observe(document.documentElement, { childList: true, subtree: true });
+  kill();
+  function run() {
+    var sec = document.getElementById('reviews'), track = document.getElementById('track');
+    if (!sec || !track) return;
+    var tries = 0;
+    (function wait() {
+      var client = (typeof sb !== 'undefined') ? sb : null;
+      if (!client) { if (++tries < 50) setTimeout(wait, 200); else console.warn('[reviews] sb (supabase client) not found'); return; }
+      client.rpc('public_reviews').then(function (res) {
+        if (res.error) { console.warn('[reviews] rpc error', res.error); return; }
+        var d = res.data;
+        if (!d || !d.length) { console.warn('[reviews] no approved reviews returned'); return; }
+        var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+        var card = function (r) {
+          var n = Math.max(0, Math.min(5, +r.stars || 0)), nm = String(r.name || 'Student').trim();
+          var body = r.feedback ? esc(r.feedback) : '<span style="color:#9FB0C9">Rated ' + n + ' out of 5</span>';
+          return '<article class="t"><div class="rs">' + '\u2605'.repeat(n) + '<i>' + '\u2605'.repeat(5 - n) + '</i></div><p>' + body + '</p>' +
+            '<div class="who"><div class="av">' + esc(nm.charAt(0).toUpperCase()) + '</div><div><b>' + esc(nm) + '</b><small>Quantify student</small></div></div></article>';
+        };
+        var one = d.map(card).join(''), half = '';
+        for (var i = 0; i < Math.max(1, Math.ceil(6 / d.length)); i++) half += one;
+        track.innerHTML = half + half;
+        sec.hidden = false;
+      });
+    })();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
+</script>
 </body></html>
