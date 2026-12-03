@@ -49,5 +49,11 @@ window.QX = {
     ]
   },
 
+  // Real reviews come from your database (admin.html). Only the heading is edited here.
+  reviews: {
+    title: "Students kya kehte hain",
+    sub: "Real feedback from Quantify students"
+  },
+
   footer: "© Quantify · quantifyi.online · All rights reserved."
 };
