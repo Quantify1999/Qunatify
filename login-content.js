@@ -49,6 +49,9 @@ window.QX = {
     ]
   },
 
+  // Images: use a link (https://...) or leave empty. Easier: use login-editor.html
+  images: { logo: "", hero: "", bg: "", gallery: [] },
+
   // Real reviews come from your database (admin.html). Only the heading is edited here.
   reviews: {
     title: "Students kya kehte hain",
