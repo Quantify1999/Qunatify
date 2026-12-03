@@ -8,9 +8,9 @@ window.QX = {
 
   // Top navigation (t = text, h = link)
   nav: [
-    { t: "Free Tests",  h: "index.html" },
-    { t: "Test Series", h: "index.html" },
-    { t: "Leaderboard", h: "index.html" }
+    { t: "Free Tests",  h: "dashboard.html" },
+    { t: "Test Series", h: "dashboard.html" },
+    { t: "Leaderboard", h: "dashboard.html" }
   ],
 
   hero: {
@@ -29,12 +29,14 @@ window.QX = {
     sub: "Login to continue your practice"
   },
 
+  whyTitle: "Why Quantify",
+
   // Strip under the hero (icon: file | layers | trophy | clock)
   features: [
-    { icon: "file",   t: "Real exam interface", d: "Same layout as the actual SSC CBT" },
-    { icon: "clock",  t: "Pause & resume",      d: "Continue a test exactly where you left" },
-    { icon: "trophy", t: "Live leaderboard",    d: "Compare your score with other aspirants" },
-    { icon: "layers", t: "Sectional tests",     d: "Topic-wise test practice" }
+    { icon: "file",   t: "Real exam interface", d: "Question palette, live timer and per-question timing" },
+    { icon: "clock",  t: "Pause & Resume",      d: "Stop mid-test and continue from where you left" },
+    { icon: "trophy", t: "Leaderboard",         d: "See your rank right after submitting" },
+    { icon: "layers", t: "Detailed solutions",  d: "Question-wise solutions with accuracy report" }
   ],
 
   // "Browse" cards (tests only – no batches)
@@ -42,10 +44,10 @@ window.QX = {
     title: "Browse tests",
     sub: "Pick a test type and start practising",
     items: [
-      { icon: "file",   t: "Free Tests",     h: "index.html" },
-      { icon: "layers", t: "Sectional Tests", h: "index.html" },
-      { icon: "clock",  t: "Full Mocks",      h: "index.html" },
-      { icon: "trophy", t: "Leaderboard",     h: "index.html" }
+      { icon: "file",   t: "Free Tests",     h: "dashboard.html" },
+      { icon: "layers", t: "Sectional Tests", h: "dashboard.html" },
+      { icon: "clock",  t: "Full Mocks",      h: "dashboard.html" },
+      { icon: "trophy", t: "Leaderboard",     h: "dashboard.html" }
     ]
   },
 
