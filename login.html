@@ -1,18 +1,164 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="UTF-8">
-<link rel="preconnect" href="https://hqrzjltedigoujxwkubp.supabase.co" crossorigin><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Login | Quantify</title><link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://hqrzjltedigoujxwkubp.supabase.co" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Login | Quantify</title>
 <script src="theme.js"></script>
+<style>
+:root{--bg:#F2F7FF;--ink:#0B2545;--mut:#5B6B82;--line:#DCE6F5;--card:#fff;--pri:#1558D6;--pri2:#0E3FA0;--navy:#0B2545;--star:#F5A623;--r:14px}
+:root[data-theme=dark],html.dark{--bg:#0A1424;--ink:#EAF1FF;--mut:#9FB0C9;--line:#223654;--card:#111F36;--navy:#06101F}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+a{color:inherit;text-decoration:none}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+/* header */
+.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:28px;height:68px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:21px;letter-spacing:-.3px}
+.logo i{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--pri),var(--navy));color:#fff;display:grid;place-items:center;font-style:normal;font-size:18px}
+.nav{display:flex;gap:26px;margin-left:12px;font-size:14px;font-weight:600;color:var(--mut)}
+.nav a:hover{color:var(--pri)}
+.sp{flex:1}
+.theme-btn{border:1px solid var(--line);background:var(--card);width:38px;height:38px;border-radius:50%;cursor:pointer;font-size:16px}
+.reg{background:var(--pri);color:#fff;font-weight:700;font-size:13px;padding:10px 18px;border-radius:9px}
+.reg:hover{background:var(--pri2)}
+/* hero */
+.hero{position:relative;overflow:hidden;background:radial-gradient(900px 420px at 8% 0,#CFE6FF 0,transparent 60%),radial-gradient(700px 400px at 100% 100%,#D9F3F1 0,transparent 60%)}
+:root[data-theme=dark] .hero,html.dark .hero{background:radial-gradient(900px 420px at 8% 0,#12305C 0,transparent 60%)}
+.hero .wrap{display:grid;grid-template-columns:1.15fr .85fr;gap:56px;align-items:center;padding-top:64px;padding-bottom:72px}
+.badge{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);color:var(--pri);font-weight:600;font-size:12.5px;padding:7px 14px;border-radius:8px}
+.badge:before{content:"";width:7px;height:7px;border-radius:50%;background:#E5484D}
+h1{font-size:clamp(38px,5.2vw,62px);line-height:1.06;margin:22px 0 18px;letter-spacing:-1.6px;font-weight:800}
+h1 span{display:block;color:var(--pri)}
+.sub{font-size:17px;color:var(--mut);max-width:520px;margin:0 0 30px}
+.quote{position:relative;max-width:520px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--pri);border-radius:var(--r);padding:20px 24px 18px 26px;box-shadow:0 10px 30px rgba(11,37,69,.07)}
+.quote p{margin:0 0 8px;font-size:19px;font-weight:700;line-height:1.4}
+.quote small{color:var(--mut);font-weight:600;font-size:13px}
+/* login card */
+.lcard{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:34px 32px;box-shadow:0 24px 60px rgba(11,37,69,.14)}
+.lcard h2{margin:0 0 4px;font-size:26px;letter-spacing:-.5px}
+.lcard .s{margin:0 0 22px;color:var(--mut);font-size:14.5px}
+label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+input{width:100%;padding:13px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:15px}
+input:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 4px rgba(21,88,214,.15)}
+.pw{position:relative}.pw input{padding-right:64px}
+.pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--pri);font-weight:700;font-size:12.5px;cursor:pointer;padding:8px}
+.btn{width:100%;margin-top:20px;padding:14px;border:0;border-radius:10px;background:var(--pri);color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;transition:background .15s}
+.btn:hover{background:var(--pri2)}.btn:disabled{opacity:.6;cursor:wait}
+.btn.g{margin-top:0;background:var(--card);color:var(--ink);border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;gap:10px}
+.btn.g:hover{background:var(--bg)}
+.msg{margin-top:12px;font-size:13.5px;font-weight:600;color:#C0392B}
+.msg:empty{display:none}.msg.ok,.msg.success{color:#1E8E4E}
+.or{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--mut);font-size:12px}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.links{display:flex;justify-content:space-between;margin-top:20px;font-size:13.5px;font-weight:600;color:var(--pri)}
+/* sections */
+section{padding:72px 0}
+.h{display:flex;flex-direction:column;gap:4px;margin-bottom:30px}
+.h h3{margin:0;font-size:30px;letter-spacing:-.6px}.h p{margin:0;color:var(--mut)}
+.feat{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:-34px;position:relative;z-index:2;padding:0}
+.f{display:flex;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:0 10px 30px rgba(11,37,69,.07)}
+.ic{flex:none;width:44px;height:44px;border-radius:11px;background:rgba(21,88,214,.1);color:var(--pri);display:grid;place-items:center}
+.f b{display:block;font-size:15px}.f span{font-size:13px;color:var(--mut)}
+.browse{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.b{display:flex;flex-direction:column;gap:18px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px;font-weight:700;transition:border-color .15s,transform .15s}
+.b:hover{border-color:var(--pri);transform:translateY(-3px)}
+/* testimonials */
+.tm{background:var(--navy);color:#fff;overflow:hidden}
+.tm .h p{color:#9FB0C9}
+.track{display:flex;gap:20px;width:max-content;animation:run 55s linear infinite}
+.track:hover{animation-play-state:paused}
+@keyframes run{to{transform:translateX(-50%)}}
+.t{width:360px;flex:none;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:26px}
+.t .q{font-size:46px;line-height:.6;color:#5C9BFF;font-weight:800}
+.t p{margin:10px 0 18px;font-size:15px;color:#DCE6F5;line-height:1.65}
+.who{display:flex;align-items:center;gap:12px}
+.av{width:42px;height:42px;border-radius:50%;background:var(--pri);display:grid;place-items:center;font-weight:800}
+.who b{display:block;font-size:14.5px}.who small{color:#9FB0C9;font-size:12.5px}
+.st{color:var(--star);letter-spacing:2px;font-size:14px}
+footer{background:var(--navy);color:#9FB0C9;text-align:center;font-size:13px;padding:22px;border-top:1px solid rgba(255,255,255,.1)}
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr;gap:36px;padding-top:40px}.nav{display:none}.feat,.browse{grid-template-columns:1fr 1fr}.t{width:290px}}
+@media(max-width:520px){.feat,.browse{grid-template-columns:1fr}.lcard{padding:26px 20px}.reg{display:none}}
+@media(prefers-reduced-motion:reduce){.track{animation:none;overflow-x:auto;width:auto}}
+</style>
 </head><body data-page="login">
-<div class="topbar"><a class="logo" href="index.html">Quantify</a><button class="theme-btn" type="button">🌙</button></div>
-<div class="auth-wrap"><div class="card">
-<h2>Login</h2><p class="sub">Wapas aao, practice jaari rakho</p>
-<form id="form"><label>Email</label><input id="email" type="email" required autocomplete="email"><label>Password</label><input id="pass" type="password" required autocomplete="current-password"><button class="btn" id="go" type="submit">Login</button><div id="msg" class="msg"></div></form>
-<div style="display:flex;align-items:center;gap:10px;margin:18px 0 4px;color:var(--muted);font-size:12px"><span style="flex:1;height:1px;background:var(--line)"></span>OR<span style="flex:1;height:1px;background:var(--line)"></span></div>
-<button class="btn" id="gbtn" type="button" style="margin-top:8px;background:var(--card);color:var(--text);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:10px"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.800-6.100A24 24 0 0 0 0 24c0 3.900.9 7.500 2.600 10.800l7.800-6.100z"/><path fill="#34A853" d="M24 48c6.200 0 11.500-2 15.300-5.600l-7.500-5.800c-2 1.400-4.700 2.300-7.800 2.300-6.300 0-11.700-4.100-13.600-9.800l-7.800 6.100C6.500 42.600 14.600 48 24 48z"/></svg>Continue with Google</button>
-<div class="links"><a href="forgot.html">Password bhool gaye?</a><a href="signup.html">Naya account</a></div>
+
+<header class="top"><div class="wrap">
+  <a class="logo" href="index.html"><i>Q</i><span id="brand">Quantify</span></a>
+  <nav class="nav" id="nav"></nav><div class="sp"></div>
+  <button class="theme-btn" type="button">🌙</button>
+  <a class="reg" href="signup.html">Register</a>
+</div></header>
+
+<main>
+<div class="hero"><div class="wrap">
+  <div>
+    <span class="badge" id="badge"></span>
+    <h1><b id="t1" style="font-weight:inherit"></b><span id="t2"></span></h1>
+    <p class="sub" id="sub"></p>
+    <blockquote class="quote" style="margin:0"><p id="qt"></p><small id="qb"></small></blockquote>
+  </div>
+
+  <div class="lcard">
+    <h2 id="lt">Login</h2><p class="s" id="ls"></p>
+    <form id="form">
+      <label for="email">Email</label>
+      <input id="email" type="email" required autocomplete="email" placeholder="you@example.com">
+      <label for="pass">Password</label>
+      <div class="pw"><input id="pass" type="password" required autocomplete="current-password" placeholder="Enter your password"><button type="button" id="eye">Show</button></div>
+      <button class="btn" id="go" type="submit">Login</button>
+      <div id="msg" class="msg"></div>
+    </form>
+    <div class="or">OR</div>
+    <button class="btn g" id="gbtn" type="button"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.5 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.2 0 11.5-2 15.3-5.6l-7.5-5.8c-2 1.4-4.7 2.3-7.8 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>Continue with Google</button>
+    <div class="links"><a href="forgot.html">Password bhool gaye?</a><a href="signup.html">Naya account</a></div>
+  </div>
 </div></div>
+
+<div class="wrap"><div class="feat" id="feat"></div></div>
+
+<section><div class="wrap">
+  <div class="h"><h3 id="bt"></h3><p id="bs"></p></div>
+  <div class="browse" id="browse"></div>
+</div></section>
+
+<section class="tm"><div class="wrap"><div class="h"><h3 id="tt"></h3><p id="ts"></p></div></div>
+  <div class="track" id="track"></div>
+</section>
+</main>
+<footer id="foot"></footer>
+
+<script src="login-content.js"></script>
+<script>
+(function(){
+var Q=window.QX||{},H=Q.hero||{};
+var $=function(i){return document.getElementById(i)};
+var esc=function(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
+var P={file:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+layers:'<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+trophy:'<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v2a3 3 0 0 0 4 3M16 6h4v2a3 3 0 0 1-4 3M12 14v4M8 21h8"/>',
+clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'};
+var ic=function(n){return '<span class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(P[n]||P.file)+'</svg></span>'};
+$("brand").textContent=Q.brand||"Quantify";
+$("nav").innerHTML=(Q.nav||[]).map(function(n){return '<a href="'+esc(n.h)+'">'+esc(n.t)+'</a>'}).join("");
+$("badge").textContent=H.badge||"";$("t1").textContent=H.title1||"";$("t2").textContent=H.title2||"";
+$("sub").textContent=H.sub||"";$("qt").textContent="\u201C"+(H.quote||"")+"\u201D";$("qb").textContent="\u2014 "+(H.quoteBy||"");
+if(Q.login){$("lt").textContent=Q.login.title;$("ls").textContent=Q.login.sub}
+$("feat").innerHTML=(Q.features||[]).map(function(f){return '<div class="f">'+ic(f.icon)+'<div><b>'+esc(f.t)+'</b><span>'+esc(f.d)+'</span></div></div>'}).join("");
+var B=Q.browse||{};$("bt").textContent=B.title||"";$("bs").textContent=B.sub||"";
+$("browse").innerHTML=(B.items||[]).map(function(b){return '<a class="b" href="'+esc(b.h)+'">'+ic(b.icon)+esc(b.t)+'</a>'}).join("");
+var T=Q.testimonials||{};$("tt").textContent=T.title||"";$("ts").textContent=T.sub||"";
+var card=function(t){return '<article class="t"><div class="q">\u201C</div><p>'+esc(t.t)+'</p><div class="who"><div class="av">'+esc((t.n||"?").trim().charAt(0).toUpperCase())+'</div><div><b>'+esc(t.n)+'</b><small>'+esc(t.e)+'</small></div><span class="st" style="margin-left:auto">\u2605\u2605\u2605\u2605\u2605</span></div></article>'};
+var c=(T.items||[]).map(card).join("");$("track").innerHTML=c+c;
+$("foot").textContent=Q.footer||"";
+var eye=$("eye"),pw=$("pass");
+eye.onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";eye.textContent=s?"Hide":"Show"};
+})();
+</script>
 <script src="supabase-lib.min.js"></script>
 <script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
 <script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
