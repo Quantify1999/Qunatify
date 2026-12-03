@@ -126,9 +126,6 @@ footer{background:var(--navy);color:#9FB0C9;text-align:center;font-size:13px;pad
   <div class="browse" id="browse"></div>
 </div></section>
 
-<section class="tm"><div class="wrap"><div class="h"><h3 id="tt"></h3><p id="ts"></p></div></div>
-  <div class="track" id="track"></div>
-</section>
 </main>
 <footer id="foot"></footer>
 
@@ -151,9 +148,6 @@ if(Q.login){$("lt").textContent=Q.login.title;$("ls").textContent=Q.login.sub}
 $("feat").innerHTML=(Q.features||[]).map(function(f){return '<div class="f">'+ic(f.icon)+'<div><b>'+esc(f.t)+'</b><span>'+esc(f.d)+'</span></div></div>'}).join("");
 var B=Q.browse||{};$("bt").textContent=B.title||"";$("bs").textContent=B.sub||"";
 $("browse").innerHTML=(B.items||[]).map(function(b){return '<a class="b" href="'+esc(b.h)+'">'+ic(b.icon)+esc(b.t)+'</a>'}).join("");
-var T=Q.testimonials||{};$("tt").textContent=T.title||"";$("ts").textContent=T.sub||"";
-var card=function(t){return '<article class="t"><div class="q">\u201C</div><p>'+esc(t.t)+'</p><div class="who"><div class="av">'+esc((t.n||"?").trim().charAt(0).toUpperCase())+'</div><div><b>'+esc(t.n)+'</b><small>'+esc(t.e)+'</small></div><span class="st" style="margin-left:auto">\u2605\u2605\u2605\u2605\u2605</span></div></article>'};
-var c=(T.items||[]).map(card).join("");$("track").innerHTML=c+c;
 $("foot").textContent=Q.footer||"";
 var eye=$("eye"),pw=$("pass");
 eye.onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";eye.textContent=s?"Hide":"Show"};
@@ -162,5 +156,5 @@ eye.onclick=function(){var s=pw.type==="password";pw.type=s?"text":"password";ey
 <script src="supabase-lib.min.js"></script>
 <script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
 <script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
-<script src="supabase.js"></script><script src="auth.js"></script><script src="reviews-grid.js"></script>
+<script src="supabase.js"></script><script src="auth.js"></script>
 </body></html>
