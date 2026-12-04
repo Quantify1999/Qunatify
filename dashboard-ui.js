@@ -88,29 +88,64 @@ var DASH_CFG = {
     DATA = Promise.all([
       sb.from('tests').select('id,section_id,is_free').eq('published', true).is('deleted_at', null),
       sb.from('test_stats').select('test_id,q_count,has_hi'),
-      sb.from('sections').select('id,parent_id')
+      sb.from('sections').select('id,parent_id,name,position').order('position')
     ]).then(function (r) {
-      var T = r[0].data || [], S = {}, P = {}, A = {};
-      (r[1].data || []).forEach(function (x) { S[x.test_id] = x; }); (r[2].data || []).forEach(function (x) { P[x.id] = x.parent_id; });
+      var T = r[0].data || [], S = {}, P = {}, A = {}, L = r[2].data || [];
+      (r[1].data || []).forEach(function (x) { S[x.test_id] = x; }); L.forEach(function (x) { P[x.id] = x.parent_id; });
       T.forEach(function (t) {
         var sid = (t.section_id && (t.section_id in P)) ? t.section_id : 'other', st = S[t.id] || {}, seen = 0;
         while (sid && seen++ < 5) { var a = A[sid] = A[sid] || { n: 0, free: 0, q: 0, hi: 0 }; a.n++; a.free += t.is_free ? 1 : 0; a.q += st.q_count || 0; a.hi += st.has_hi ? 1 : 0; sid = P[sid]; }
       });
-      return A;
+      return { A: A, L: L };
     }).catch(function () { return null; });
     return DATA;
   }
   function meta() {
     var d = load(); if (!d) return;
-    d.then(function (A) {
-      if (!A) return;
+    d.then(function (D) {
+      if (!D) return;
       view.querySelectorAll('.mc.t').forEach(function (b) {
-        var a = A[b.dataset.id], em = b.querySelector('.meta'); if (!em || !a) return;
+        if (b.closest('.grp-grid')) return;
+        var a = D.A[b.dataset.id], em = b.querySelector('.meta'); if (!em || !a) return;
         var txt = a.n + (a.n === 1 ? ' test' : ' tests') + (a.q ? ' \u00B7 ' + a.q.toLocaleString('en-IN') + ' Qs' : '') + (a.hi ? ' \u00B7 Bilingual' : '');
         if (em.textContent !== txt) em.textContent = txt;
         if (!b.querySelector('.tg') && a.n) { var g = document.createElement('span'); var k = a.free === a.n ? 'free' : a.free === 0 ? 'paid' : ''; if (k) { g.className = 'tg ' + k; g.textContent = k.toUpperCase(); b.appendChild(g); } }
       });
     });
+  }
+
+  /* ---- Free Tests / Paid Tests: show module cards first instead of one long list of every test ---- */
+  function grp(v) {
+    var tg = view.querySelector('.tgrid'); if (!tg) return;
+    tg.style.visibility = 'hidden';
+    var d = load(); if (!d) { tg.style.visibility = ''; return; }
+    d.then(function (D) {
+      if (new URLSearchParams(location.search).get('v') !== v || !view.contains(tg)) return;
+      if (!D) { tg.style.visibility = ''; return; }
+      var cnt = function (a) { return a ? (v === 'free' ? a.free : a.n - a.free) : 0; };
+      var ids = D.L.filter(function (s) { return !s.parent_id; }).map(function (s) { return { id: s.id, name: s.name }; });
+      ids.push({ id: 'other', name: 'Other' });
+      var list = ids.filter(function (s) { return cnt(D.A[s.id]) > 0; });
+      if (!list.length) { tg.style.visibility = ''; return; }
+      view.innerHTML = '<div class="mhead"><h3>' + (v === 'free' ? 'Free' : 'Paid') + ' Tests</h3><small>' + list.length + ' modules</small></div><div class="mgrid grp-grid"></div>';
+      var g = view.querySelector('.grp-grid');
+      list.forEach(function (s) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'mc'; b.dataset.id = s.id; b.setAttribute('aria-label', s.name);
+        var m = document.createElement('span'); m.className = 'mcn'; m.textContent = s.name; b.appendChild(m);
+        b.onclick = function () { location.href = 'dashboard.html?s=' + encodeURIComponent(s.id) + '&f=' + v; };
+        g.appendChild(b); tile(b);
+        var em = b.querySelector('.meta'), n = cnt(D.A[s.id]); if (em) em.textContent = n + (v === 'free' ? ' free ' : ' paid ') + (n === 1 ? 'test' : 'tests');
+      });
+    });
+  }
+  /* inside a module opened from Free/Paid Tests (?s=..&f=free): show only that kind of test */
+  function kindFilter() {
+    var f = new URLSearchParams(location.search).get('f'), list = document.getElementById('list');
+    if ((f !== 'free' && f !== 'paid') || !list) return;
+    var n = 0;
+    list.querySelectorAll('.tc').forEach(function (c) { var free = !!c.querySelector('.bg2.free'), ok = f === 'free' ? free : !free; c.style.display = ok ? '' : 'none'; if (ok) n++; });
+    var sm = list.previousElementSibling && list.previousElementSibling.querySelector('small'), txt = n + (f === 'free' ? ' free ' : ' paid ') + (n === 1 ? 'test' : 'tests');
+    if (sm && sm.textContent !== txt) sm.textContent = txt;
   }
 
   function fix() {
@@ -138,6 +173,9 @@ var DASH_CFG = {
         if (!g.children.length) { g.remove(); if (head && head.classList.contains('mhead')) head.remove(); }
       }
     }
+    var v = new URLSearchParams(location.search).get('v');
+    if ((v === 'free' || v === 'paid') && view.querySelector('.tgrid') && !view.querySelector('.grp-grid')) grp(v);
+    kindFilter();
     view.querySelectorAll('.mgrid .mc').forEach(tile);
     if (view.querySelector('.mc.t')) meta();
   }
