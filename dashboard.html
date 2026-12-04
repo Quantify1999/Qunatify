@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><!-- build 20261204-dash-clean -->
+<html lang="en"><head><meta charset="UTF-8"><!-- build 20261204-dash-mobile -->
 <link rel="preconnect" href="https://hqrzjltedigoujxwkubp.supabase.co" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -67,13 +67,13 @@ a{color:var(--brand);text-decoration:none}
 .mgrid{grid-template-columns:repeat(2,1fr);gap:12px}.mc .mcn{font-size:16px}.tgrid{grid-template-columns:1fr}.topbar{padding:0 16px}}
 /* clean quant tiles */
 .rail .adm,.bnav .adm{display:none!important}
-.mc.t{aspect-ratio:1/.86;text-align:left}
+.mc.t{aspect-ratio:auto;min-height:220px;display:flex;flex-direction:column;text-align:left}
 .mc.t::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px);background-size:28px 28px}
 .mc.t .sy{position:absolute;right:-4px;bottom:-30px;font:800 150px/1 Georgia,'Times New Roman',serif;color:rgba(255,255,255,.12);pointer-events:none}
 .mc.t .ti{position:absolute;right:16px;top:14px;color:#fff;opacity:.9}.mc.t .ti svg{width:30px;height:30px}
-.mc.t .tg{position:absolute;top:14px;left:14px;font-size:11px;font-weight:800;letter-spacing:.6px;padding:4px 10px;border-radius:6px;background:#fff;color:#0B2545}
+.mc.t .tg{position:relative;z-index:1;order:0;align-self:flex-start;margin:14px 0 0 14px;font-size:11px;font-weight:800;letter-spacing:.6px;padding:4px 10px;border-radius:6px;background:#fff;color:#0B2545}
 .mc.t .tg.free{background:#16A34A;color:#fff}.mc.t .tg.live{background:#E5484D;color:#fff}.mc.t .tg.pyq{background:#FFF1CC;color:#7A4B00}.mc.t .tg.paid{background:#F5A623;color:#3A2400}
-.mc.t .tb{position:absolute;left:18px;right:18px;bottom:16px;color:#fff;display:block}
+.mc.t .tb{position:relative;z-index:1;order:1;margin-top:auto;width:100%;padding:12px 18px 16px;color:#fff;display:block}
 .mc.t .tb b{display:block;font-size:19px;line-height:1.25;font-weight:800;letter-spacing:-.3px}
 .mc.t .tb small{display:block;margin-top:4px;font-size:13px;font-weight:500;opacity:.86}
 .mc.t .tb em{display:block;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.22);font-style:normal;font-size:12px;opacity:.92;min-height:30px}
@@ -89,6 +89,7 @@ a{color:var(--brand);text-decoration:none}
 .dfoot{max-width:1760px;margin:0 auto;border-top:1px solid var(--line);padding:22px 40px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .dfoot b{color:var(--text)}.dfoot a{color:var(--muted);margin-left:16px}.dfoot a:hover{color:var(--brand)}
 @media(max-width:700px){.dfoot{padding:18px 16px}.promo-strip .pb{display:none}}
+@media(max-width:700px){.mc.t{min-height:205px}.mc.t .tg{margin:10px 0 0 10px;font-size:10px;padding:3px 8px}.mc.t .tb{padding:10px 12px 12px}.mc.t .tb b{font-size:15px;line-height:1.25}.mc.t .tb small{font-size:12px}.mc.t .tb em{font-size:11px;margin-top:8px;padding-top:8px;min-height:0}.mc.t .sy{font-size:110px;bottom:-22px}.mc.t .ti svg{width:24px;height:24px}}
 </style></head>
 <body>
 <div class="topbar"><div class="tl"><a class="logo" href="dashboard.html"><i>Q</i>Quantify</a></div>
@@ -117,5 +118,5 @@ a{color:var(--brand);text-decoration:none}
 <script src="supabase-lib.min.js"></script>
 <script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
 <script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
-<script src="supabase.js"></script><script src="payment.js"></script><script src="dashboard.js?v=2"></script><script src="dashboard-ui.js?v=2"></script>
+<script src="supabase.js"></script><script src="payment.js"></script><script src="dashboard.js?v=2"></script><script src="dashboard-ui.js?v=3"></script>
 </body></html>
