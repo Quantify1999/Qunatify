@@ -58,18 +58,23 @@
       if (error) throw error;
       if (!at || !at.length) throw new Error('Koi submitted attempt nahi mila. Agar students ne test diya hai to admin-upgrade.sql dobara chalao.');
       const uk = ['user_id', 'profile_id', 'user'].find(k => k in at[0]);
-      const ids = [...new Set(at.map(x => x[uk]).filter(Boolean))], names = {};
-      for (let i = 0; i < ids.length; i += 80) { const { data } = await sb.from('profiles').select('id,name').in('id', ids.slice(i, i + 80)); (data || []).forEach(p => names[p.id] = p.name); }
+      const ids = [...new Set(at.map(x => x[uk]).filter(Boolean))], names = {}, avs = {};
+      for (let i = 0; i < ids.length; i += 80) { const { data } = await sb.from('profiles').select('id,name,avatar_url').in('id', ids.slice(i, i + 80)); (data || []).forEach(p => { names[p.id] = p.name; if (p.avatar_url) avs[p.id] = p.avatar_url; }); }
       at.sort((x, y) => y.score - x.score || (x.time_taken || 0) - (y.time_taken || 0));
       const n = /^\d+$/.test(lim.trim()) ? +lim : at.length, tot = ((window.__tcnt || {})[id] || 0) * t.pos_marks;
       const mm = s => Math.floor((s || 0) / 60) + ':' + String((s || 0) % 60).padStart(2, '0');
-      const rows = at.slice(0, n).map((x, i) => { const att = x.correct + x.wrong; return `<tr style="${i === 0 ? 'background:#fff3c4;font-weight:700' : i === 1 ? 'background:#e8ecf2;font-weight:700' : i === 2 ? 'background:#f7e0cd;font-weight:700' : ''}"><td>${i + 1}</td><td style="text-align:left">${esc(names[x[uk]] || 'Student')}</td><td>${(+x.score).toFixed(2).replace(/\.?0+$/, '')}</td><td>${x.correct}</td><td>${x.wrong}</td><td>${x.unattempted}</td><td>${att ? Math.round(x.correct / att * 100) : 0}%</td><td>${mm(x.time_taken)}</td></tr>`; }).join('');
+      const toDU = u => fetch(u, { cache: 'force-cache' }).then(r => r.ok ? r.blob() : Promise.reject()).then(b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); })).catch(() => null);
+      const top = at.slice(0, n), du = {};
+      for (let i = 0; i < top.length; i += 10) await Promise.all(top.slice(i, i + 10).map(async x => { const u = avs[x[uk]]; if (u) du[x[uk]] = await toDU(u); }));
+      const face = x => { const d = du[x[uk]], nm = (names[x[uk]] || 'S').trim(); return d ? `<img src="${d}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;flex:none">` : `<span style="width:30px;height:30px;border-radius:50%;background:#2f6fed;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex:none">${esc(nm.charAt(0).toUpperCase() || 'S')}</span>`; };
+      const rows = top.map((x, i) => { const att = x.correct + x.wrong; return `<tr style="${i === 0 ? 'background:#fff3c4;font-weight:700' : i === 1 ? 'background:#e8ecf2;font-weight:700' : i === 2 ? 'background:#f7e0cd;font-weight:700' : ''}"><td>${i + 1}</td><td style="text-align:left"><div style="display:flex;align-items:center;gap:8px">${face(x)}<span>${esc(names[x[uk]] || 'Student')}</span></div></td><td>${(+x.score).toFixed(2).replace(/\.?0+$/, '')}</td><td>${x.correct}</td><td>${x.wrong}</td><td>${x.unattempted}</td><td>${att ? Math.round(x.correct / att * 100) : 0}%</td><td>${mm(x.time_taken)}</td></tr>`; }).join('');
       await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
       await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
       const box = document.createElement('div');
       box.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff;padding:28px;font:13px system-ui,sans-serif;color:#111;box-sizing:border-box';
       box.innerHTML = `<style>#lbx table{border-collapse:collapse;width:100%}#lbx th,#lbx td{border:1px solid #ccc;padding:6px 8px;text-align:center}#lbx th{background:#2f6fed;color:#fff}</style><div id="lbx"><div style="font-size:24px;font-weight:800;color:#2f6fed">Quantify</div><div style="font-size:18px;font-weight:700;margin:2px 0">${esc(t.title)} · Leaderboard</div><div style="color:#555;margin-bottom:12px">${at.length} students · Max marks ${tot} · ${new Date().toLocaleDateString('en-GB')}</div><table><tr><th>Rank</th><th>Naam</th><th>Score</th><th>Sahi</th><th>Galat</th><th>Skip</th><th>Accuracy</th><th>Time</th></tr>${rows}</table></div>`;
       document.body.appendChild(box);
+      await Promise.all([...box.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
       const canvas = await html2canvas(box, { scale: 2, backgroundColor: '#ffffff' }); box.remove();
       const pdf = new window.jspdf.jsPDF('p', 'pt', 'a4'), pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
       const pageH = Math.floor(canvas.width * ph / pw); let y = 0, first = true;
