@@ -4,7 +4,8 @@
 <link rel="preconnect" href="https://hqrzjltedigoujxwkubp.supabase.co" crossorigin><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>Solutions | Quantify</title>
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="test.css"><link rel="stylesheet" href="result.css">
-<script src="theme.js"></script></head>
+<script src="theme.js"></script>
+<style>#sv{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:8px;width:34px;height:30px;font-size:18px;line-height:1;cursor:pointer;margin-left:6px}#sv.on{color:#F59E0B;border-color:#F59E0B}</style></head>
 <body class="tbody sol">
 <header class="th">
   <a class="ic" id="back" href="dashboard.html" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:20px">←</a>
@@ -20,6 +21,7 @@
     <div class="qhead">
       <span class="qn" id="qno">1</span><span class="qtm" id="qtime">0sec</span><span class="avgt" id="avg"></span>
       <span class="mks" id="mks"></span><span class="sp"></span><span id="chip"></span>
+      <button type="button" id="sv" title="Save question" aria-label="Save question">☆</button>
       <select class="dsel" id="langsel"><option value="en">English</option><option value="hi">Hindi</option></select>
     </div>
     <div class="qtext" id="qtext"></div>
