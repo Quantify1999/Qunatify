@@ -28,10 +28,23 @@ document.querySelectorAll('.out').forEach(b => b.onclick = async () => { await s
   }
 
   const navHref = n => n.kind === 'free' ? 'dashboard.html?v=free' : n.kind === 'paid' ? 'dashboard.html?v=paid' : n.kind === 'section' ? 'dashboard.html?s=' + encodeURIComponent(n.target || '') : (n.target || '#');
-  (nv.data || []).filter(n => n.visible !== false).forEach(n => document.querySelectorAll('.rail,.bnav').forEach(el => {
+  const navItems = (nv.data || []).filter(n => n.visible !== false);
+  // desktop: side rail me admin ke items (bottom bar me nahi, taaki overlap na ho)
+  navItems.forEach(n => document.querySelectorAll('.rail').forEach(el => {
     const out = el.querySelector('.out'); if (!out) return;
     out.insertAdjacentHTML('beforebegin', `<a class="ri" href="${esc(navHref(n))}"><span class="i">${esc(n.icon || '🔗')}</span>${esc(n.label)}</a>`);
   }));
+  // mobile: upar scroll hone wali ribbon = Home + admin ke items
+  const ribbon = document.getElementById('ribbon');
+  if (ribbon) {
+    const here = location.search;
+    const rb = [{ label: 'Home', icon: '🏠', href: 'dashboard.html' }].concat(navItems.map(n => ({ label: n.label, icon: n.icon || '🔗', href: navHref(n) })));
+    ribbon.innerHTML = rb.map(x => {
+      const on = x.href === 'dashboard.html' ? !here : ('dashboard.html' + here) === x.href;
+      return `<a class="rb${on ? ' on' : ''}" href="${esc(x.href)}"><span>${esc(x.icon)}</span>${esc(x.label)}</a>`;
+    }).join('');
+    const o = ribbon.querySelector('.on'); if (o) o.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
   const secs = sx.data || [];
   const hasOther = tests.some(x => !x.section_id || !secs.find(y => y.id === x.section_id));
   const chips = secs.filter(x => !x.parent_id).map(x => ({ id: x.id, name: x.name, icon: x.icon_url, link: x.link_url || null })).concat(hasOther ? [{ id: 'other', name: 'Other', icon: null }] : []);
