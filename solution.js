@@ -1,6 +1,7 @@
 const T = qp('t');
 let showAns = localStorage.getItem('q-showans') !== '0';
 let test, sols = [], atts = [], cur = null, idx = 0, stats = {}, lang = localStorage.getItem('q-lang') || 'en';
+const saved = new Set();
 const mk = n => Number.isInteger(n * 10) ? Number(n).toFixed(1) : Number(n).toFixed(2);
 const tfmt = s => { s = Math.max(0, Math.round(s)); return s < 60 ? s + 'sec' : mmss(s); };
 
@@ -35,7 +36,9 @@ addEventListener('resize', scaleOpts);
   test = t; atts = at; sols = s;
   ((st && st.data) || []).forEach(x => stats[x.qid] = x);
   cur = atts.find(x => x.id === qp('a')) || atts[0];
-  idx = Math.min(Math.max((+qp('q') || 1) - 1, 0), sols.length - 1);
+  try { const { data: sv } = await sb.from('saved_questions').select('question_id').eq('test_id', String(T)); (sv || []).forEach(x => saved.add(String(x.question_id))); } catch (e) { }
+  const qid = qp('qid'), fi = qid ? sols.findIndex(x => String(x.id) === qid) : -1;
+  idx = fi >= 0 ? fi : Math.min(Math.max((+qp('q') || 1) - 1, 0), sols.length - 1);
   $('ttl').textContent = test ? test.title : '';
   $('showans').checked = showAns;
   if (sols.some(x => x.q_text_hi)) { $('lang').style.display = ''; $('langsel').dataset.on = '1'; $('langsel').value = lang; }
@@ -55,6 +58,8 @@ function render() {
   $('mks').innerHTML = `<span class="p">+${mk(+test.pos_marks)}</span><span class="n">−${mk(+test.neg_marks)}</span>`;
   $('chip').innerHTML = st === 'ok' ? '<span class="chip2 ok">Correct</span>' : st === 'bad' ? '<span class="chip2 bad">Wrong</span>' : '<span class="chip2 skip">Skipped</span>';
 
+  const svb = $('sv'), isSv = saved.has(String(q.id));
+  svb.textContent = isSv ? '★' : '☆'; svb.classList.toggle('on', isSv);
   const pk = pkImgs(q, lang);
   const cls = i => !showAns ? '' : (i === q.correct_option ? ' ok' : (i === mine ? ' bad' : ''));
   const tagOf = i => !showAns ? '' : (i === q.correct_option ? '<em>✔ Correct</em>' : (i === mine ? '<em>✘ Your answer</em>' : ''));
@@ -107,6 +112,19 @@ $('lang').onclick = () => setLang(lang === 'en' ? 'hi' : 'en');
 $('langsel').onchange = e => setLang(e.target.value);
 $('showans').onchange = e => { showAns = e.target.checked; localStorage.setItem('q-showans', showAns ? '1' : '0'); render(); };
 
+$('sv').onclick = async () => {
+  const q = sols[idx], k = String(q.id), b = $('sv'); if (b.disabled) return; b.disabled = true;
+  try {
+    if (saved.has(k)) {
+      const { error } = await sb.from('saved_questions').delete().eq('test_id', String(T)).eq('question_id', k);
+      if (error) throw error; saved.delete(k);
+    } else {
+      const { error } = await sb.from('saved_questions').insert({ test_id: String(T), question_id: k, test_title: test ? test.title : '', q_no: idx + 1, snippet: String(q.q_text || '').replace(/\s+/g, ' ').slice(0, 140) });
+      if (error) throw error; saved.add(k);
+    }
+  } catch (e) { alert('Save nahi hua. Dobara try karo.'); }
+  b.disabled = false; render();
+};
 const openPal = () => { $('pal').classList.add('on'); $('bd').classList.add('on'); };
 const closePal = () => { $('pal').classList.remove('on'); $('bd').classList.remove('on'); };
 $('menu').onclick = openPal; $('pclose').onclick = closePal; $('bd').onclick = closePal;
