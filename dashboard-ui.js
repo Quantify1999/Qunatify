@@ -13,6 +13,7 @@ var DASH_CFG = {
   var svg = function (p) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>'; };
   var IC = {
     'dashboard.html': svg('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'),
+    'typing.html': svg('<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'),
     'settings.html': svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
     'saved.html': svg('<path d="M6 3h12v18l-6-4-6 4z"/>'),
     'rating.html': svg('<path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.3l1.1-6.2L3 9.7l6.2-.9z"/>'),
@@ -24,7 +25,7 @@ var DASH_CFG = {
   });
 
   /* ---- sidebar order: Home, Free Tests, Paid Tests, (others), Settings, Rating, Logout. Admin lives in the avatar menu ---- */
-  var ORDER = { 'Home': 0, 'Free Tests': 1, 'Paid Tests': 2, 'Settings': 4, 'Saved': 4.5, 'Rating': 5, 'Logout': 6 };
+  var ORDER = { 'Home': 0, 'Free Tests': 1, 'Paid Tests': 2, 'Typing': 2.5, 'Settings': 4, 'Saved': 4.5, 'Rating': 5, 'Logout': 6 };
   function nav() {
     document.querySelectorAll('.rail,.bnav').forEach(function (box) {
       [].slice.call(box.querySelectorAll('.ri')).filter(function (e) { return !e.classList.contains('adm'); })
