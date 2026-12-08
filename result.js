@@ -1,3 +1,5 @@
+window.addEventListener('unhandledrejection', e => { document.getElementById('app').innerHTML = '<pre style="white-space:pre-wrap;color:red">' + (e.reason && (e.reason.stack || e.reason.message) || e.reason) + '</pre>'; });
+
 (async () => {
   if (!await requireAuth()) return;
   const a = qp('a'); if (!a) { location.href = 'dashboard.html'; return; }
