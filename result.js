@@ -1,4 +1,5 @@
-window.addEventListener('unhandledrejection', e => { document.getElementById('app').innerHTML = '<pre style="white-space:pre-wrap;color:red">' + (e.reason && (e.reason.stack || e.reason.message) || e.reason) + '</pre>'; });
+/* DEBUG: promise errors page par dikhane ke liye. Problem theek hone par ye line hata dena. */
+window.addEventListener('unhandledrejection', e => { document.getElementById('app').innerHTML = '<pre style="white-space:pre-wrap;color:red;font-size:13px">' + (e.reason && (e.reason.stack || e.reason.message) || e.reason) + '</pre>'; });
 
 (async () => {
   if (!await requireAuth()) return;
