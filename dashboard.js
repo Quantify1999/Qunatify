@@ -38,7 +38,7 @@ document.querySelectorAll('.out').forEach(b => b.onclick = async () => { await s
   const ribbon = document.getElementById('ribbon');
   if (ribbon) {
     const here = location.search;
-    const rb = [{ label: 'Home', icon: '🏠', href: 'dashboard.html' }].concat(navItems.map(n => ({ label: n.label, icon: n.icon || '🔗', href: navHref(n) })));
+    const rb = [{ label: 'Home', icon: '🏠', href: 'dashboard.html' }].concat(navItems.some(n => /typing/i.test(n.label || '')) ? [] : [{ label: 'Typing', icon: '⌨️', href: 'typing.html' }]).concat(navItems.map(n => ({ label: n.label, icon: n.icon || '🔗', href: navHref(n) })));
     ribbon.innerHTML = rb.map(x => {
       const on = x.href === 'dashboard.html' ? !here : ('dashboard.html' + here) === x.href;
       return `<a class="rb${on ? ' on' : ''}" href="${esc(x.href)}"><span>${esc(x.icon)}</span>${esc(x.label)}</a>`;
@@ -57,7 +57,8 @@ document.querySelectorAll('.out').forEach(b => b.onclick = async () => { await s
     crumb.innerHTML = '';
     hi.textContent = 'Hi ' + uname + ' 👋';
     if (!chips.length) { view.innerHTML = '<p style="color:var(--muted)">Abhi koi section nahi hai. Jaldi aayenge!</p>'; return; }
-    view.innerHTML = `<div class="mhead"><h3>Modules</h3><small>${chips.length}</small></div>
+    const TYC = '<a class="tyc" href="typing.html"><span class="tyi">⌨️</span><span class="tyt"><b>Typing test (English)</b><small>CGL pattern: 2000 key depressions in 15 minutes</small></span><span class="tyb">Start ↗</span></a>';
+    view.innerHTML = TYC + `<div class="mhead"><h3>Modules</h3><small>${chips.length}</small></div>
       <div class="mgrid">${chips.map(c => `<button class="mc" type="button" data-id="${esc(c.id)}" aria-label="${esc(c.name)}">${c.link ? '<span class="mlink">↗</span>' : ''}${c.icon ? `<img src="${esc(c.icon)}" alt="${esc(c.name)}">` : `<span class="mcn">${esc(c.name)}</span>`}</button>`).join('')}</div>`;
     view.querySelectorAll('.mc').forEach(b => b.onclick = () => { const c = chips.find(x => x.id === b.dataset.id); c && c.link ? openLink(c.link) : go(b.dataset.id); });
   }
@@ -152,4 +153,3 @@ function openLink(url) {
   }
   window.open(u, '_blank', 'noopener');
     }
-    
