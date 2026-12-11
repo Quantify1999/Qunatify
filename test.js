@@ -52,10 +52,10 @@ function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = '
     secName = sections[curSec].name;
     secBar();
   }
-  secName = (t.sections && t.sections.name) || 'Maths';
+  if (!sections) secName = (t.sections && t.sections.name) || 'Maths';
   ['ttl', 'ttl2', 'ttl3'].forEach(i => $(i).textContent = test.title);
   $('cand').textContent = 'Candidate: ' + ((pf && pf.name) || '');
-  $('ptab').textContent = secName; $('secname').textContent = secName;
+  if (!sections) $('ptab').textContent = secName; $('secname').textContent = secName;
   if (hasHi) { $('lang').style.display = ''; $('langsel').dataset.on = '1'; $('langsel').value = lang; }
   $('leg').innerHTML = '<span><i class="a"></i>Answered</span><span><i class="v"></i>Not Answered</span><span><i class="m"></i>Marked</span><span><i></i>Not Visited</span>';
   go(sections ? sections[curSec].start : 0); last = Date.now(); active = true;
@@ -95,7 +95,7 @@ function secBar() {
   $('secname').textContent = secName;
   let b = $('nsec');
   if (!b) { b = document.createElement('button'); b.id = 'nsec'; b.type = 'button'; b.className = 'fb'; $('clear').parentNode.insertBefore(b, $('next')); b.onclick = () => { if (confirm('Agle section me jaane ke baad is section me wapas nahi aa sakte. Pakka?')) advance(false); }; }
-  b.textContent = 'Next Section ▶'; b.style.display = curSec < sections.length - 1 ? '' : 'none';
+  b.textContent = 'Next Section ▶'; b.style.display = 'none'; // strict lock: next section opens only when this section's timer ends
 }
 function go(i) {
   if (!inSec(i)) return;
@@ -181,7 +181,7 @@ function prev() {
 }
 $('prev').onclick = prev;
 
-function next() { if (idx < qs.length - 1 && inSec(idx + 1)) go(idx + 1); else { render(); toast(sections && curSec < sections.length - 1 ? 'Section ka last question — Next Section dabao' : 'Ye last question hai'); } save(false); }
+function next() { if (idx < qs.length - 1 && inSec(idx + 1)) go(idx + 1); else { render(); toast(sections && curSec < sections.length - 1 ? 'Section ka last question — time khatam hone par agla section apne aap khulega' : 'Ye last question hai'); } save(false); }
 $('next').onclick = next;
 $('mark').onclick = () => { const id = qs[idx].id; marked.has(id) ? marked.delete(id) : marked.add(id); next(); };
 $('clear').onclick = () => { delete ans[qs[idx].id]; render(); };
