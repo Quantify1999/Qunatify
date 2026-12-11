@@ -1,10 +1,15 @@
 // paper-core.js : reads an SSC "candidate response sheet" style PDF in the browser.
 // Every question is a table: stem row + 4 option rows, the correct option has a green cell.
 // It returns, for each question, cropped images (stem + 4 options) and the answer key.
+// v2: HD crops (separate hi-res render), watermark clean-up, and compilation (many papers in one PDF) support.
 (function () {
   const PDFJS = ['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/'];
-  const SCALE = 2.2;                     // render scale: right column becomes ~1100 px wide
-  const FMT = 'image/webp', QUAL = 0.86;
+  const SCALE = 2.2;                     // detection only: row/line thresholds below are tuned for this scale, do not change
+  const HI_SCALE = 3.5;                  // crops are cut from a second, sharper render at this scale
+  const K = HI_SCALE / SCALE;
+  const FMT = 'image/webp', QUAL = 0.95;
+  const LV_LO = 90, LV_HI = 175;         // watermark clean-up (levels). Lower LV_HI = stronger clean-up. Set LV_HI = 255 and LV_LO = 0 to switch off.
+  const HI_ANNOTATIONS = true;           // set false if the watermark is a PDF annotation
 
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src)); document.head.appendChild(s); });
@@ -81,27 +86,49 @@
     }
     return t ? g / t : 0;
   }
-  async function crop(canvas, x0, y0, x1, y1) {
-    const c = document.createElement('canvas'); c.width = Math.max(1, x1 - x0); c.height = Math.max(1, y1 - y0);
-    c.getContext('2d').drawImage(canvas, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
-    const b = await toBlob(c, FMT, QUAL);
-    return { blob: b, w: c.width, h: c.height };
+
+  // watermark clean-up: levels curve. Light/mid grey background -> white, dark text -> darker.
+  function whiten(ctx, w, h) {
+    if (LV_LO <= 0 && LV_HI >= 255) return;
+    const im = ctx.getImageData(0, 0, w, h), d = im.data, k = 255 / (LV_HI - LV_LO);
+    for (let i = 0; i < d.length; i += 4) {
+      for (let j = 0; j < 3; j++) { const v = (d[i + j] - LV_LO) * k; d[i + j] = v < 0 ? 0 : v > 255 ? 255 : v; }
+    }
+    ctx.putImageData(im, 0, 0);
   }
 
-  // main entry. onProgress(done, total)
-  async function parse(buf, onProgress) {
-    await ensurePdfJs();
-    const pdf = await window.pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
-    const warnings = [], qs = {}, parts = [];
-    let cur = null, curPart = null, webpOk = true, title = '';
-    try { const m = await pdf.getMetadata(); title = (m.info && m.info.Title) || ''; } catch (e) { }
-    for (let p = 1; p <= pdf.numPages; p++) {
+  // x0..y1 are in detection-canvas pixels (SCALE); the crop is cut from the hi-res canvas
+  async function crop(hi, x0, y0, x1, y1) {
+    const sx = Math.max(0, Math.round(x0 * K)), sy = Math.max(0, Math.round(y0 * K));
+    const sw = Math.max(1, Math.min(hi.width, Math.round(x1 * K)) - sx), sh = Math.max(1, Math.min(hi.height, Math.round(y1 * K)) - sy);
+    const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(hi, sx, sy, sw, sh, 0, 0, sw, sh);
+    whiten(cx, sw, sh);
+    const b = await toBlob(c, FMT, QUAL);
+    c.width = c.height = 0;
+    return { blob: b, w: sw, h: sh };
+  }
+
+  async function renderHi(page) {
+    const vp = page.getViewport({ scale: HI_SCALE });
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp, annotationMode: HI_ANNOTATIONS ? 1 : 0 }).promise;
+    return c;
+  }
+
+  // parse pages from..to (1-based, inclusive) of an open pdf.js document. onProgress(done, total)
+  async function parseRange(pdf, from, to, onProgress) {
+    const warnings = [], qs = {}, parts = [], total = to - from + 1;
+    let cur = null, curPart = null, webpOk = true;
+    for (let p = from; p <= to; p++) {
       const page = await pdf.getPage(p), vp = page.getViewport({ scale: SCALE });
       const canvas = document.createElement('canvas'); canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
       await page.render({ canvasContext: canvas.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise;
       const tl = textLines((await page.getTextContent()).items, vp);
       const A = analysePage(canvas);
-      if (A.lines.length < 2) { onProgress && onProgress(p, pdf.numPages); continue; }
+      if (A.lines.length < 2) { page.cleanup(); canvas.width = canvas.height = 0; onProgress && onProgress(p - from + 1, total); continue; }
+      let hi = null; const getHi = async () => hi || (hi = await renderHi(page));
       const L = Math.round(A.lines.reduce((s, l) => s + l.x0, 0) / A.lines.length), R = Math.round(A.lines.reduce((s, l) => s + l.x1, 0) / A.lines.length);
       const div = findDivider(A, L, R);
       // rows = gaps between rules
@@ -126,17 +153,19 @@
           cur = { n: row.qno, opts: [], ans: -1, part: curPart ? curPart.code : '' };
           if (qs[row.qno]) warnings.push('Q' + row.qno + ' found twice'); qs[row.qno] = cur;
           if (curPart) { const pr = parts.find(z => z.code === curPart.code); if (!pr.first || row.qno < pr.first) pr.first = row.qno; }
-          cur.stem = await crop(canvas, div + 3, row.g0, R - 2, row.g1);
+          cur.stem = await crop(await getHi(), div + 3, row.g0, R - 2, row.g1);
           if (cur.stem.blob && cur.stem.blob.type !== FMT) webpOk = false;
           continue;
         }
         if (cur && cur.opts.length < 4 && row.ink) {
           const i = cur.opts.length, gs = greenShare(A, L + 4, row.g0 + 2, div - 3, row.g1 - 1);
           if (gs > .35) { if (cur.ans >= 0) warnings.push('Q' + cur.n + ' has two green options'); cur.ans = i; }
-          cur.opts.push(await crop(canvas, div + 3, row.g0, R - 2, row.g1));
+          cur.opts.push(await crop(await getHi(), div + 3, row.g0, R - 2, row.g1));
         }
       }
-      onProgress && onProgress(p, pdf.numPages);
+      if (hi) hi.width = hi.height = 0;
+      canvas.width = canvas.height = 0; page.cleanup();
+      onProgress && onProgress(p - from + 1, total);
     }
     const list = Object.keys(qs).map(Number).sort((a, b) => a - b).map(n => qs[n]);
     list.forEach(q => { if (q.opts.length < 4) warnings.push('Q' + q.n + ' has ' + q.opts.length + ' options'); if (q.ans < 0) warnings.push('Q' + q.n + ': green answer not found'); });
@@ -144,10 +173,117 @@
     parts.sort((a, b) => a.first - b.first);
     parts.forEach((pr, i) => { pr.from = pr.first; pr.to = i + 1 < parts.length ? parts[i + 1].first - 1 : (list.length ? list[list.length - 1].n : pr.first); });
     if (!webpOk) warnings.push('This browser cannot create WebP images. Use Chrome or Edge.');
-    return { title, questions: list, parts, warnings };
+    return { title: '', questions: list, parts, warnings };
   }
 
-  window.PaperCore = { parse, FMT };
+  // single-paper entry (buf = ArrayBuffer of one paper)
+  async function parse(buf, onProgress) {
+    await ensurePdfJs();
+    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+    let title = '';
+    try { const m = await pdf.getMetadata(); title = (m.info && m.info.Title) || ''; } catch (e) { }
+    const r = await parseRange(pdf, 1, pdf.numPages, onProgress);
+    r.title = title;
+    try { pdf.destroy(); } catch (e) { }
+    return r;
+  }
+
+  // ---------- compilation support ----------
+  async function openPdf(file) {
+    await ensurePdfJs();
+    return window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  }
+
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const MONRE = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)';
+  function dateIn(t) {
+    let m = /(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(20\d{2})/.exec(t);
+    if (m && +m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12) return { d: +m[1], m: +m[2], y: +m[3] };
+    m = /(20\d{2})\s*-\s*(\d{2})\s*-\s*(\d{2})/.exec(t);
+    if (m && +m[2] >= 1 && +m[2] <= 12) return { d: +m[3], m: +m[2], y: +m[1] };
+    m = new RegExp('(\\d{1,2})\\s*(?:st|nd|rd|th)?[\\s,.\\-]*' + MONRE + '[a-z]*[\\s,.\\-]*(20\\d{2})', 'i').exec(t);
+    if (m) return { d: +m[1], m: MON.indexOf(m[2].toLowerCase()) + 1, y: +m[3] };
+    m = new RegExp(MONRE + '[a-z]*\\.?\\s*(\\d{1,2})\\s*(?:st|nd|rd|th)?\\s*,?\\s*(20\\d{2})', 'i').exec(t);
+    if (m) return { d: +m[2], m: MON.indexOf(m[1].toLowerCase()) + 1, y: +m[3] };
+    return null;
+  }
+  function findDate(t) {
+    t = String(t || '');
+    const kw = /(?:exam(?:ination)?\s*date|date\s*of\s*(?:the\s*)?exam(?:ination)?|test\s*date)\s*[:\-]?\s*([^\n]{0,40})/i.exec(t);
+    return (kw && dateIn(kw[1])) || dateIn(t);
+  }
+  const ROMAN = { I: 1, II: 2, III: 3, IV: 4, V: 5 };
+  function findShift(t) {
+    t = String(t || '');
+    let m = /shift\s*(?:no\.?)?\s*[-:]?\s*(\d{1,2}|IV|III|II|I|V)\b/i.exec(t);
+    if (!m) m = /\b(\d{1,2})\s*(?:st|nd|rd|th)\s*shift/i.exec(t);
+    if (!m) return 0;
+    const v = m[1].toUpperCase(); return ROMAN[v] || +v || 0;
+  }
+  function findTime(t) {
+    const m = /(\d{1,2})\s*[:.]\s*(\d{2})\s*(AM|PM)/i.exec(String(t || ''));
+    return m ? (+m[1]) + ':' + m[2] + ' ' + m[3].toUpperCase() : '';
+  }
+  const dkey = d => d ? d.y * 10000 + d.m * 100 + d.d : 0;
+
+  // pages: [{p, qnos:[...]}] -> papers [{firstQ, lastQ, nq, start, end}]. A new paper starts where question numbering restarts.
+  function splitPapers(pages) {
+    const papers = []; let cur = null, prevMax = 0;
+    pages.forEach(pg => {
+      if (!pg.qnos.length) return;
+      const mn = Math.min.apply(null, pg.qnos), mx = Math.max.apply(null, pg.qnos);
+      if (!cur || mn < prevMax) { cur = { firstQ: pg.p, lastQ: pg.p, nq: 0 }; papers.push(cur); }
+      cur.lastQ = pg.p; cur.nq = Math.max(cur.nq, mx); prevMax = mx;
+    });
+    papers.forEach((pp, i) => { pp.start = i ? papers[i - 1].lastQ + 1 : 1; pp.end = pp.lastQ; });
+    return papers;
+  }
+
+  async function outlineTitles(pdf) {
+    const out = [];
+    try {
+      const ol = await pdf.getOutline(); if (!ol) return out;
+      const walk = async (items, depth) => {
+        for (const it of items) {
+          try {
+            let dest = it.dest; if (typeof dest === 'string') dest = await pdf.getDestination(dest);
+            if (dest && dest[0] != null) { const idx = typeof dest[0] === 'object' ? await pdf.getPageIndex(dest[0]) : dest[0]; out.push({ page: idx + 1, title: String(it.title || ''), depth }); }
+          } catch (e) { }
+          if (it.items && it.items.length && depth < 1) await walk(it.items, depth + 1);
+        }
+      };
+      await walk(ol, 0);
+    } catch (e) { }
+    return out;
+  }
+
+  // quick text-only pass over the whole compilation: finds every paper and its date / shift
+  async function scan(pdf, onProgress) {
+    const pages = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p), vp = page.getViewport({ scale: SCALE });
+      const tl = textLines((await page.getTextContent()).items, vp);
+      const qnos = [];
+      tl.forEach(t => { const m = /Q\.?\s*No\s*:?\s*(\d+)/i.exec(t.text); if (m) qnos.push(+m[1]); });
+      pages.push({ p, qnos, text: tl.map(t => t.text).join('\n').slice(0, 4000) });
+      page.cleanup();
+      onProgress && onProgress(p, pdf.numPages);
+    }
+    const papers = splitPapers(pages);
+    const ol = await outlineTitles(pdf), d0 = ol.filter(o => o.depth === 0);
+    const useOl = d0.length >= papers.length * .8 && d0.length <= papers.length * 1.3;
+    papers.forEach(pp => {
+      const a = Math.max(pp.start, pp.firstQ - 2), b = Math.min(pp.end, pp.firstQ + 1);
+      const txt = pages.filter(g => g.p >= a && g.p <= b).map(g => g.text).join('\n');
+      pp.date = findDate(txt); pp.shift = findShift(txt); pp.time = findTime(txt);
+      pp.key = pp.date && (pp.shift || pp.time) ? dkey(pp.date) + '|' + (pp.shift || pp.time) : '';
+      const hit = useOl ? d0.filter(o => o.page >= pp.start && o.page <= pp.firstQ).pop() : null;
+      pp.outline = hit ? hit.title.trim() : '';
+    });
+    return papers;
+  }
+
+  window.PaperCore = { parse, parseRange, openPdf, scan, FMT, _t: { findDate, findShift, findTime, splitPapers } };
 })();
 // ================= Admin UI: tests from a paper PDF =================
 (function () {
@@ -156,6 +292,7 @@
   const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const BUCKET = 'question-images', L4 = ['A', 'B', 'C', 'D'];
   let S = null;   // { en, hi, parts, slug }
+  let noParts = false, noSecCfg = false;
 
   const box = document.createElement('div'); box.className = 'box'; box.dataset.tab = 'pp'; box.id = 'pp-box';
   box.innerHTML = '<h3>📄 Tests from a paper PDF</h3>' +
@@ -212,9 +349,10 @@
         '<select id="pp-sf' + i + '" style="width:auto">' + fo + '</select>' +
         '<label>Time (min) <input type="number" id="pp-sm' + i + '" value="' + mins + '" min="1" style="width:70px"></label></div>';
     }).join('');
+    const L4s = L4;
     const keyRows = qs.map(q => '<div class="trow" style="align-items:center;gap:8px"><b style="width:34px">' + q.n + '</b>' +
       '<img src="' + URL.createObjectURL(q.stem.blob) + '" alt="" loading="lazy" style="max-height:64px;max-width:48%;object-fit:contain;border:1px solid var(--line);border-radius:6px;background:#fff">' +
-      '<span>' + L4.map((l, j) => '<label style="margin-right:8px;white-space:nowrap"><input type="radio" name="pp-k' + q.n + '" value="' + j + '"' + (q.ans === j ? ' checked' : '') + ' style="width:auto"> ' + l + '</label>').join('') + '</span></div>').join('');
+      '<span>' + L4s.map((l, j) => '<label style="margin-right:8px;white-space:nowrap"><input type="radio" name="pp-k' + q.n + '" value="' + j + '"' + (q.ans === j ? ' checked' : '') + ' style="width:auto"> ' + l + '</label>').join('') + '</span></div>').join('');
     $('pp-work').innerHTML =
       (warn.length ? '<div style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.5);border-radius:10px;padding:10px;margin:10px 0;font-size:13px"><b>Please check:</b><br>' + warn.map(E).join('<br>') + '</div>' : '') +
       '<div style="font-size:14px;margin:10px 0"><b>' + qs.length + '</b> questions · <b>' + parts.length + '</b> parts' + (hi ? ' · Hindi images ready' : ' · English only') + '</div>' +
@@ -242,13 +380,14 @@
   const st = t => { const e = $('pp-st'); if (e) e.textContent = t; };
   const pub = p => sb.storage.from(BUCKET).getPublicUrl(p).data.publicUrl;
 
-  async function uploadAll() {
+  // uploads every cropped image of one paper (English + optional Hindi) under packs/<slug>/
+  async function uploadPack(en, hi, slug, say) {
     const jobs = [];
     const add = (qs, lang) => qs.forEach(q => {
       jobs.push([q.n + 's-' + lang + '.webp', q.stem.blob]);
       q.opts.forEach((o, j) => jobs.push([q.n + 'abcd'[j] + '-' + lang + '.webp', o.blob]));
     });
-    add(S.en.questions, 'en'); if (S.hi) add(S.hi.questions, 'hi');
+    add(en.questions, 'en'); if (hi) add(hi.questions, 'hi');
     let done = 0, next = 0, failed = null;
     const worker = async () => {
       while (!failed) {
@@ -256,25 +395,35 @@
         const [name, blob] = jobs[i];
         let ok = false, err = null;
         for (let a = 0; a < 3 && !ok; a++) {
-          const r = await sb.storage.from(BUCKET).upload('packs/' + S.slug + '/' + name, blob, { contentType: 'image/webp', upsert: true, cacheControl: '31536000' });
+          const r = await sb.storage.from(BUCKET).upload('packs/' + slug + '/' + name, blob, { contentType: 'image/webp', upsert: true, cacheControl: '31536000' });
           if (r.error) err = r.error; else ok = true;
         }
         if (!ok) { failed = err; return; }
-        done++; if (done % 10 === 0 || done === jobs.length) st('Uploading images ' + done + ' / ' + jobs.length);
+        done++; if (done % 10 === 0 || done === jobs.length) say('Uploading images ' + done + ' / ' + jobs.length);
       }
     };
-    await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+    await Promise.all([worker(), worker(), worker(), worker(), worker(), worker(), worker(), worker()]);
     if (failed) throw new Error('Image upload failed: ' + (failed.message || failed));
+  }
+  const uploadAll = () => uploadPack(S.en, S.hi, S.slug, st);
+
+  // The student page locks sections one by one from tests.sec_cfg = [{name, mins, n}] (n = questions in that section)
+  function secCfg(pp, total) {
+    if (!pp || pp.length < 2) return null;
+    const cfg = pp.map((p, i) => ({ name: p.name, mins: p.min, n: (i + 1 < pp.length ? pp[i + 1].from : total + 1) - (i ? p.from : 1) }));
+    return cfg.every(c => c.n > 0) ? cfg : null;
   }
 
   async function insertTest(row) {
-    let r = await sb.from('tests').insert(row).select('id').single();
-    if (r.error && row.parts && /parts/i.test(r.error.message)) {
-      const r2 = await sb.from('tests').insert({ ...row, parts: undefined }).select('id').single();
-      if (!r2.error) { S.noParts = true; return r2.data.id; } r = r2;
+    const cur = { ...row };
+    for (let k = 0; k < 3; k++) {
+      const r = await sb.from('tests').insert(cur).select('id').single();
+      if (!r.error) return r.data.id;
+      const m = /sec_cfg|parts/i.exec(r.error.message || ''), col = m && m[0].toLowerCase();
+      if (!col || !(col in cur)) throw new Error(r.error.message);
+      delete cur[col]; if (col === 'parts') noParts = true; else noSecCfg = true;
     }
-    if (r.error) throw new Error(r.error.message);
-    return r.data.id;
+    throw new Error('Could not create the test');
   }
   async function insertQs(rows) {
     for (let i = 0; i < rows.length; i += 100) {
@@ -314,7 +463,7 @@
       for (const t of plan) {
         st('Creating: ' + t.title);
         const row = { title: t.title, section_id: t.sec || null, duration_min: t.min, pos_marks: pos, neg_marks: neg, is_free: free, published };
-        if (t.kind === 'full') row.parts = t.parts;
+        if (t.kind === 'full') { row.parts = t.parts; const sc = secCfg(t.parts, qs.length); if (sc) row.sec_cfg = sc; }
         const id = await insertTest(row);
         const list = qs.filter(q => q.n >= t.from && q.n <= t.to);
         await insertQs(list.map((q, i) => ({
@@ -326,9 +475,191 @@
       }
       st('');
       $('pp-out').innerHTML = '<div style="background:rgba(22,163,74,.1);border:1px solid rgba(22,163,74,.5);border-radius:10px;padding:10px"><b>✅ Done</b><br>' + made.map(E).join('<br>') +
-        (S.noParts ? '<br><br>⚠ The full test was created without the section timings because the database has no <code>parts</code> column yet. Run <code>paper_setup.sql</code> in Supabase and create the full test again.' : '') + '</div>';
+        (noParts ? '<br><br>⚠ The full test was created without the section timings because the database has no <code>parts</code> column yet. Run <code>paper_setup.sql</code> in Supabase and create the full test again.' : '') + (noSecCfg ? '<br><br>⚠ Section locking is OFF because the <code>tests</code> table has no <code>sec_cfg</code> column.' : '') + '</div>';
       if (typeof loadTests === 'function') loadTests();
     } catch (e) { st(''); alert('Stopped: ' + (e.message || e)); }
     $('pp-go').disabled = false;
+  }
+
+  // ================= BULK: whole compilation PDFs =================
+  const B = { enPdf: null, hiPdf: null, rows: [], hiCount: 0, stop: false, running: false, slug: '' };
+  const pad2 = n => String(n).padStart(2, '0');
+  const MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fmtDate = d => d ? pad2(d.d) + ' ' + MONS[d.m - 1] + ' ' + d.y : '';
+  const dkey = d => d ? d.y * 10000 + d.m * 100 + d.d : 0;
+
+  box.insertAdjacentHTML('beforeend',
+    '<hr style="margin:20px 0;border:0;border-top:1px solid var(--line)">' +
+    '<h3>📚 Bulk: all shifts from compilation PDFs</h3>' +
+    '<p style="font-size:13px;color:var(--muted);margin:4px 0 10px">Upload <b>one English</b> compilation PDF (and <b>one Hindi</b> compilation PDF). Papers are split automatically wherever question numbering restarts, date and shift are read from the pages, and a test is created for every shift.</p>' +
+    '<div class="row"><label style="flex:1;min-width:220px">English compilation PDF<br><input type="file" id="bk-en" accept="application/pdf"></label>' +
+    '<label style="flex:1;min-width:220px">Hindi compilation PDF (optional)<br><input type="file" id="bk-hi" accept="application/pdf"></label></div>' +
+    '<div class="row"><button class="btn-s" id="bk-scan" type="button">Scan PDFs</button><span id="bk-msg" style="font-size:13px"></span></div>' +
+    '<div id="bk-work" style="display:none"></div>');
+
+  const bmsg = t => { $('bk-msg').textContent = t; };
+  const bst = (i, t) => { const e = $('bk-s' + i); if (e) e.textContent = t; };
+  const blog = (html, bad) => { const o = $('bk-out'); if (!o) return; const d = document.createElement('div'); d.style.cssText = 'margin:3px 0;font-size:13px' + (bad ? ';color:#dc2626' : ''); d.innerHTML = html; o.appendChild(d); };
+  const killPdf = p => { try { p && p.destroy(); } catch (e) { } };
+
+  function pairHindi(enP, hiP) {
+    if (!hiP.length) return enP.map(() => null);
+    if (enP.length === hiP.length) return hiP.slice();
+    const map = new Map(hiP.filter(h => h.key).map(h => [h.key, h]));
+    return enP.map(e => (e.key && map.get(e.key)) || null);
+  }
+  const autoTitle = (r, i, prefix) => {
+    if (!prefix && r.outline) return r.outline;
+    const bits = [prefix, fmtDate(r.date), r.shift ? 'Shift ' + r.shift : (r.time || '')].filter(Boolean);
+    if (!fmtDate(r.date) && !r.shift && !r.time) bits.push('Paper ' + (i + 1));
+    return bits.join(' – ');
+  };
+
+  $('bk-scan').onclick = async () => {
+    const fe = $('bk-en').files[0], fh = $('bk-hi').files[0];
+    if (!fe) return alert('Choose the English compilation PDF first');
+    if (B.running) return;
+    $('bk-scan').disabled = true; $('bk-work').style.display = 'none';
+    try {
+      killPdf(B.enPdf); killPdf(B.hiPdf); B.enPdf = B.hiPdf = null;
+      bmsg('Opening English PDF (big files take a minute)...');
+      B.enPdf = await PaperCore.openPdf(fe);
+      const en = await PaperCore.scan(B.enPdf, (d, t) => bmsg('English: scanning page ' + d + ' / ' + t));
+      let hi = [];
+      if (fh) {
+        bmsg('Opening Hindi PDF...');
+        B.hiPdf = await PaperCore.openPdf(fh);
+        hi = await PaperCore.scan(B.hiPdf, (d, t) => bmsg('Hindi: scanning page ' + d + ' / ' + t));
+      }
+      if (!en.length) throw new Error('No questions found. Is this the response-sheet style PDF?');
+      const pair = pairHindi(en, hi);
+      B.hiCount = hi.length;
+      B.rows = en.map((e, i) => ({ ...e, hi: pair[i], dirty: false, done: false }));
+      if (B.rows.every(r => r.date)) B.rows.sort((a, b) => (dkey(a.date) - dkey(b.date)) || ((a.shift || 0) - (b.shift || 0)) || (a.start - b.start));
+      B.slug = 'bulk-' + Date.now().toString(36);
+      bmsg('✅ ' + en.length + ' papers found' + (fh ? ' · Hindi: ' + hi.length + ' papers' : ''));
+      renderBulk();
+    } catch (e) { bmsg(''); alert('Could not read the PDFs: ' + (e.message || e)); }
+    $('bk-scan').disabled = false;
+  };
+
+  function renderBulk() {
+    const rows = B.rows, fo = folderOpts(), hasHiPdf = !!B.hiPdf;
+    const warn = [];
+    if (hasHiPdf && B.hiCount !== rows.length) warn.push('English has ' + rows.length + ' papers but Hindi has ' + B.hiCount + '. Hindi is attached only where date and shift match.');
+    const noDate = rows.filter(r => !r.date).length, noShift = rows.filter(r => !r.shift && !r.time).length;
+    if (noDate) warn.push(noDate + ' paper(s) have no date detected. Check the titles below.');
+    if (noShift) warn.push(noShift + ' paper(s) have no shift detected. Check the titles below.');
+    const noHi = hasHiPdf ? rows.filter(r => !r.hi).length : 0;
+    if (noHi) warn.push(noHi + ' paper(s) have no Hindi match, they will be created English only.');
+    const list = rows.map((r, i) =>
+      '<div class="trow" style="align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<label style="white-space:nowrap"><input type="checkbox" class="bk-on" id="bk-on' + i + '" checked style="width:auto"> <b>' + (i + 1) + '</b></label>' +
+      '<input type="text" id="bk-t' + i + '" value="' + E(autoTitle(r, i, '')) + '" style="flex:1;min-width:220px;width:auto">' +
+      '<small style="color:var(--muted)">pp. ' + r.start + '–' + r.end + ' · Q' + r.nq + ' · ' + (fmtDate(r.date) || 'date ?') + ' · ' + (r.shift ? 'Shift ' + r.shift : (r.time || 'shift ?')) + (hasHiPdf ? ' · Hindi ' + (r.hi ? '✓' : '✗') : '') + '</small>' +
+      '<span id="bk-s' + i + '" style="font-size:12px"></span></div>').join('');
+    $('bk-work').innerHTML =
+      (warn.length ? '<div style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.5);border-radius:10px;padding:10px;margin:10px 0;font-size:13px"><b>Please check:</b><br>' + warn.map(E).join('<br>') + '</div>' : '') +
+      '<h4 style="margin:14px 0 6px">Settings</h4>' +
+      '<div class="row"><input type="text" id="bk-prefix" placeholder="Exam name added before date/shift, e.g. SSC CGL 2024 Tier 1 (optional)"></div>' +
+      '<div class="row"><label>Correct (+) <input type="number" id="bk-pos" value="2" step="0.25" style="width:80px"></label><label>Wrong (−) <input type="number" id="bk-neg" value="0.5" step="0.25" min="0" style="width:80px"></label>' +
+      '<label><input type="checkbox" id="bk-free" style="width:auto"> Free</label><label><input type="checkbox" id="bk-pub" style="width:auto"> Publish</label></div>' +
+      '<div class="trow" style="align-items:center;gap:8px"><label style="white-space:nowrap"><input type="checkbox" id="bk-full" checked style="width:auto"> Full test for every shift</label><select id="bk-ff" style="width:auto">' + fo + '</select></div>' +
+      '<div class="trow" style="align-items:center;gap:8px"><label style="white-space:nowrap"><input type="checkbox" id="bk-sec" style="width:auto"> Also sectional tests (per part)</label><select id="bk-sf" style="width:auto">' + fo + '</select></div>' +
+      '<h4 style="margin:14px 0 6px">Papers <label style="font-weight:400;font-size:13px;margin-left:8px"><input type="checkbox" id="bk-all" checked style="width:auto"> all</label></h4>' +
+      '<div style="max-height:420px;overflow:auto">' + list + '</div>' +
+      '<div class="row" style="margin-top:14px"><button class="btn-s" id="bk-go" type="button">Create tests for selected papers</button><button class="btn-s" id="bk-stop" type="button" disabled>Stop</button><span id="bk-st" style="font-size:13px"></span></div>' +
+      '<div id="bk-out" style="margin-top:10px"></div>';
+    $('bk-work').style.display = '';
+    rows.forEach((r, i) => { $('bk-t' + i).oninput = () => { r.dirty = true; }; });
+    $('bk-prefix').oninput = () => { const p = $('bk-prefix').value.trim(); rows.forEach((r, i) => { if (!r.dirty) $('bk-t' + i).value = autoTitle(r, i, p); }); };
+    $('bk-all').onchange = () => { document.querySelectorAll('.bk-on').forEach(c => { c.checked = $('bk-all').checked; }); };
+    $('bk-stop').onclick = () => { B.stop = true; $('bk-st').textContent = 'Stopping after the current paper...'; };
+    $('bk-go').onclick = runBulk;
+  }
+
+  async function titleExists(title) {
+    try { const r = await sb.from('tests').select('id').eq('title', title).limit(1); return !!(r.data && r.data.length); } catch (e) { return false; }
+  }
+
+  async function runBulk() {
+    if (B.running) return;
+    const o = {
+      pos: +$('bk-pos').value, neg: Math.abs(+$('bk-neg').value || 0), free: $('bk-free').checked, published: $('bk-pub').checked,
+      doFull: $('bk-full').checked, doSec: $('bk-sec').checked, ff: $('bk-ff').value, sf: $('bk-sf').value
+    };
+    if (!o.doFull && !o.doSec) return alert('Tick at least one kind of test');
+    if (secs.length && ((o.doFull && !o.ff) || (o.doSec && !o.sf))) return alert('Choose the folder first');
+    const idxs = B.rows.map((r, i) => i).filter(i => $('bk-on' + i).checked && !B.rows[i].done);
+    if (!idxs.length) return alert('Nothing selected (or already created)');
+    if (!confirm('Create tests for ' + idxs.length + ' paper(s) (' + (o.published ? 'published' : 'not published yet') + ')?\n\nKeep this tab open until it finishes. Papers whose title already exists are skipped.')) return;
+    B.running = true; B.stop = false; $('bk-go').disabled = true; $('bk-stop').disabled = false; $('bk-scan').disabled = true; $('bk-out').innerHTML = '';
+    let wl = null; try { wl = await navigator.wakeLock.request('screen'); } catch (e) { }
+    let ok = 0, bad = 0, skipped = 0, k = 0;
+    for (const i of idxs) {
+      if (B.stop) break;
+      k++; $('bk-st').textContent = 'Paper ' + k + ' of ' + idxs.length;
+      try {
+        const res = await bulkOne(i, o);
+        if (res === 'skip') { skipped++; B.rows[i].done = true; bst(i, '⏭ already exists'); }
+        else { ok++; B.rows[i].done = true; bst(i, '✅ done'); }
+      } catch (e) { bad++; bst(i, '❌ ' + (e.message || e)); blog('<b>#' + (i + 1) + '</b> failed: ' + E(e.message || e), true); }
+    }
+    try { wl && wl.release(); } catch (e) { }
+    B.running = false; $('bk-go').disabled = false; $('bk-stop').disabled = true; $('bk-scan').disabled = false;
+    $('bk-st').textContent = '';
+    blog('<div style="background:rgba(22,163,74,.1);border:1px solid rgba(22,163,74,.5);border-radius:10px;padding:10px"><b>' + (B.stop ? '⏹ Stopped' : '✅ Finished') + '</b><br>Created: ' + ok + ' · Skipped (already exist): ' + skipped + ' · Failed: ' + bad + (noParts ? '<br>⚠ Full tests were created without section timings because the database has no <code>parts</code> column. Run <code>paper_setup.sql</code> in Supabase.' : '') + (noSecCfg ? '<br>⚠ Section locking is OFF: the <code>tests</code> table has no <code>sec_cfg</code> column.' : '') + '</div>');
+    if (typeof loadTests === 'function') loadTests();
+  }
+
+  async function bulkOne(i, o) {
+    const r = B.rows[i], title = $('bk-t' + i).value.trim(), say = t => bst(i, t);
+    if (!title) throw new Error('title is empty');
+    if (o.doFull && await titleExists(title)) return 'skip';
+    say('reading English...');
+    const en = await PaperCore.parseRange(B.enPdf, r.start, r.end, (d, t) => say('English ' + d + '/' + t));
+    const qs = en.questions;
+    if (!qs.length) throw new Error('no questions found in pages ' + r.start + '–' + r.end);
+    const issues = en.warnings.slice();
+    if (qs.length !== r.nq) issues.push('found ' + qs.length + ' questions but numbering goes up to ' + r.nq);
+    let hi = null;
+    if (r.hi && B.hiPdf) {
+      say('reading Hindi...');
+      const h = await PaperCore.parseRange(B.hiPdf, r.hi.start, r.hi.end, (d, t) => say('Hindi ' + d + '/' + t));
+      h.warnings.forEach(w => issues.push('Hindi: ' + w));
+      if (h.questions.length !== qs.length) issues.push('Hindi has ' + h.questions.length + ' questions, English has ' + qs.length + ': Hindi skipped for this paper');
+      else {
+        hi = h;
+        qs.forEach((q, j) => { if (h.questions[j].n !== q.n || h.questions[j].ans !== q.ans) issues.push('Q' + q.n + ': English and Hindi answers differ'); });
+      }
+    }
+    const problem = qs.some(q => q.ans < 0 || q.opts.length < 4);
+    const slug = B.slug + '-' + pad2(i + 1);
+    await uploadPack({ questions: qs }, hi, slug, say);
+    const parts = en.parts.length ? en.parts : [{ code: 'A', name: 'All questions', from: qs[0].n, to: qs[qs.length - 1].n }];
+    const posOf = n => qs.findIndex(q => q.n >= n) + 1, posTo = n => { let c = 0; qs.forEach((q, j) => { if (q.n <= n) c = j + 1; }); return c; };
+    const cnt = p => qs.filter(q => q.n >= p.from && q.n <= p.to).length, mins = p => Math.max(1, Math.round(cnt(p) * 0.6));
+    const partOf = n => { const p = parts.find(z => n >= z.from && n <= z.to); return p ? p.name : ''; };
+    const plan = [];
+    if (o.doFull) { const pp = parts.map(p => ({ name: p.name, from: posOf(p.from), to: posTo(p.to), min: mins(p) })); plan.push({ full: true, title, sec: o.ff, parts: pp, min: pp.reduce((s, x) => s + x.min, 0), from: qs[0].n, to: qs[qs.length - 1].n }); }
+    if (o.doSec) parts.forEach(p => plan.push({ full: false, title: title + ' – ' + p.name, sec: o.sf, min: mins(p), from: p.from, to: p.to }));
+    for (const t of plan) {
+      say('creating test...');
+      const row = { title: t.title, section_id: t.sec || null, duration_min: t.min, pos_marks: o.pos, neg_marks: o.neg, is_free: o.free, published: o.published && !problem };
+      if (t.full) { row.parts = t.parts; const sc = secCfg(t.parts, qs.length); if (sc) row.sec_cfg = sc; }
+      const id = await insertTest(row);
+      try {
+        const list = qs.filter(q => q.n >= t.from && q.n <= t.to);
+        await insertQs(list.map((q, j) => ({
+          test_id: id, position: j + 1, q_text: partOf(q.n) + ' – Q' + q.n, q_text_hi: hi ? 'Hindi' : null,
+          options: L4.slice(), options_hi: null, correct_option: q.ans, has_diagram: false,
+          image_url: pub('packs/' + slug + '/' + q.n + 's-en.webp'), topic: partOf(q.n)
+        })));
+      } catch (e) { try { await sb.from('tests').delete().eq('id', id); } catch (e2) { } throw e; }
+    }
+    if (issues.length || problem) blog('<b>#' + (i + 1) + ' ' + E(title) + '</b>' + (problem ? ' <b>(left UNPUBLISHED: missing answer/options)</b>' : '') + '<br>' + issues.slice(0, 12).map(E).join('<br>') + (issues.length > 12 ? '<br>...and ' + (issues.length - 12) + ' more' : ''), problem);
+    // free memory
+    qs.forEach(q => { q.stem = null; q.opts = []; }); if (hi) hi.questions.forEach(q => { q.stem = null; q.opts = []; });
+    return 'ok';
   }
 })();
