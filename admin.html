@@ -60,11 +60,11 @@
 <script>window.supabase||document.write('<script src="https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="supabase.js"></script><script src="parse.js"></script><script src="admin.js"></script><script src="admin-pro.js?v=4"></script><script src="admin-pro2.js?v=4"></script><script src="admin-pro3.js?v=1"></script><script src="pdfimport.js?v=3"></script><script src="pdfgen.js?v=1"></script>
-<script src="admin-extra.js?v=1"></script><script src="admin-photos.js?v=1"></script>
+<script src="admin-extra.js?v=1"></script><script src="admin-photos.js?v=1"></script><script src="admin-paper.js?v=1"></script>
 <script>
 (function () {
   var wrap = document.getElementById('main');
-  var TABS = [['sec', '📁 Sections'], ['test', '📝 Tests'], ['imp', '📥 Import'], ['q', '✏️ Questions'], ['nav', '🧭 Sidebar'], ['rv', '⭐ Reviews'], ['ph', '🖼 Photos']];
+  var TABS = [['sec', '📁 Sections'], ['test', '📝 Tests'], ['imp', '📥 Import'], ['q', '✏️ Questions'], ['nav', '🧭 Sidebar'], ['rv', '⭐ Reviews'], ['ph', '🖼 Photos'], ['pp', '📄 Paper tests']];
   var cur = localStorage.getItem('adm-tab'); if (!TABS.some(function (t) { return t[0] === cur; })) cur = 'sec';
   var bar = document.createElement('div'); bar.className = 'atabs'; bar.id = 'atabs';
   bar.innerHTML = TABS.map(function (t) { return '<button type="button" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('');
@@ -73,7 +73,10 @@
   function apply() {
     Array.prototype.forEach.call(wrap.children, function (b) {
       if (b === bar || !b.classList.contains('box')) return;
-      var t = tabOf(b); b.style.display = (!t || t === cur) ? '' : 'none';
+      var t = tabOf(b);
+      // old import systems (PDF / pack) stay hidden: only the Excel upload box is kept in the Import tab
+      var old = t === 'imp' && !b.querySelector('#q-file');
+      b.style.setProperty('display', (old || (t && t !== cur)) ? 'none' : '', old ? 'important' : '');
     });
     Array.prototype.forEach.call(bar.children, function (x) { x.classList.toggle('on', x.dataset.t === cur); });
   }
