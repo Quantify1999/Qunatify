@@ -10,6 +10,7 @@
   const FMT = 'image/webp', QUAL = 0.95;
   const LV_LO = 90, LV_HI = 175;         // watermark clean-up (levels). Lower LV_HI = stronger clean-up. Set LV_HI = 255 and LV_LO = 0 to switch off.
   const HI_ANNOTATIONS = true;           // set false if the watermark is a PDF annotation
+  const DETECT_YELLOW = true;            // PDFs that mark the correct option with a light-yellow background: read the answer from it AND remove the yellow from that option's image
 
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src)); document.head.appendChild(s); });
@@ -25,17 +26,21 @@
   }
   const toBlob = (c, type, q) => new Promise(r => c.toBlob(r, type, q));
 
-  // text lines of a page: [{text, y (canvas px, baseline)}]
-  function textLines(items, vp) {
-    const rows = [];
+  // text lines of a page: [{text, y (canvas px, baseline), h (font px)}]. Giant watermark text (> 30 pt) is ignored.
+  function textLines(items, vp, tol) {
+    tol = tol || 4;
+    const rows = [], sc = vp.scale || 1;
     items.forEach(it => {
-      if (!it.str || !it.str.trim()) return;
+      if (!it.str) return;
+      if (it.height && it.height > 30) return;
       const p = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
-      let r = rows.find(z => Math.abs(z.y - p[1]) < 4);
-      if (!r) { r = { y: p[1], parts: [] }; rows.push(r); }
+      let r = rows.find(z => Math.abs(z.y - p[1]) < tol);
+      if (!it.str.trim()) { if (r) r.parts.push({ x: p[0], s: it.str }); return; }   // a lone space only joins a row that already has text
+      if (!r) { r = { y: p[1], h: 0, parts: [] }; rows.push(r); }
+      r.h = Math.max(r.h, (it.height || 0) * sc);
       r.parts.push({ x: p[0], s: it.str });
     });
-    return rows.map(r => ({ y: r.y, text: r.parts.sort((a, b) => a.x - b.x).map(z => z.s).join('') })).sort((a, b) => a.y - b.y);
+    return rows.map(r => ({ y: r.y, h: r.h, text: r.parts.sort((a, b) => a.x - b.x).map(z => z.s).join('') })).sort((a, b) => a.y - b.y);
   }
 
   function analysePage(canvas) {
@@ -78,6 +83,14 @@
     for (let y = Math.max(0, y0); y < Math.min(A.h, y1); y++) for (let x = x0; x < x1; x++) if (A.luma[y * A.w + x] < 150) { n++; if (n > 40) return n; }
     return n;
   }
+  function yellowShare(A, x0, y0, x1, y1) {
+    let g = 0, t = 0;
+    for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
+      const k = (y * A.w + x) * 4, r = A.d[k], gr = A.d[k + 1], b = A.d[k + 2]; t++;
+      if (r > 200 && gr > 190 && r - b > 25 && Math.abs(r - gr) < 40) g++;
+    }
+    return t ? g / t : 0;
+  }
   function greenShare(A, x0, y0, x1, y1) {
     let g = 0, t = 0;
     for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
@@ -88,23 +101,44 @@
   }
 
   // watermark clean-up: levels curve. Light/mid grey background -> white, dark text -> darker.
-  function whiten(ctx, w, h) {
-    if (LV_LO <= 0 && LV_HI >= 255) return;
-    const im = ctx.getImageData(0, 0, w, h), d = im.data, k = 255 / (LV_HI - LV_LO);
+  // o.untint: 'yellow'  = sheet PDFs with a yellow highlight: yellowish pixels -> grey/white
+  //           'any'     = card PDFs (green highlight): every coloured pixel -> grey, near-white -> pure white
+  // o.lo / o.hi override the levels for this crop
+  function whiten(ctx, w, h, o) {
+    o = o || {};
+    const lo = o.lo != null ? o.lo : LV_LO, hiL = o.hi != null ? o.hi : LV_HI, off = lo <= 0 && hiL >= 255;
+    if (!o.untint && off) return;
+    const im = ctx.getImageData(0, 0, w, h), d = im.data, k = 255 / (hiL - lo);
     for (let i = 0; i < d.length; i += 4) {
-      for (let j = 0; j < 3; j++) { const v = (d[i + j] - LV_LO) * k; d[i + j] = v < 0 ? 0 : v > 255 ? 255 : v; }
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      if (o.untint === 'yellow') {
+        if (r - b > 8 && g - b > 8) { const y = (r * 0.3 + g * 0.59 + b * 0.11) | 0, v = y > 200 ? 255 : y; r = g = b = v; }
+      } else if (o.untint === 'any') {
+        if (Math.max(r, g, b) - Math.min(r, g, b) > 18) { const y = (r * 0.3 + g * 0.59 + b * 0.11) | 0; r = g = b = y; }
+        if (r * 0.3 + g * 0.59 + b * 0.11 > 215) r = g = b = 255;
+      }
+      if (!off) {
+        r = (r - lo) * k; g = (g - lo) * k; b = (b - lo) * k;
+        r = r < 0 ? 0 : r > 255 ? 255 : r; g = g < 0 ? 0 : g > 255 ? 255 : g; b = b < 0 ? 0 : b > 255 ? 255 : b;
+      }
+      d[i] = r; d[i + 1] = g; d[i + 2] = b;
     }
     ctx.putImageData(im, 0, 0);
   }
 
   // x0..y1 are in detection-canvas pixels (SCALE); the crop is cut from the hi-res canvas
-  async function crop(hi, x0, y0, x1, y1) {
+  // o.corners = paint the 4 rounded-box corners white; o.wipeX = paint everything right of this x white (removes the tick icon)
+  async function crop(hi, x0, y0, x1, y1, o) {
+    o = o || {};
     const sx = Math.max(0, Math.round(x0 * K)), sy = Math.max(0, Math.round(y0 * K));
     const sw = Math.max(1, Math.min(hi.width, Math.round(x1 * K)) - sx), sh = Math.max(1, Math.min(hi.height, Math.round(y1 * K)) - sy);
     const c = document.createElement('canvas'); c.width = sw; c.height = sh;
     const cx = c.getContext('2d', { willReadFrequently: true });
     cx.drawImage(hi, sx, sy, sw, sh, 0, 0, sw, sh);
-    whiten(cx, sw, sh);
+    cx.fillStyle = '#fff';
+    if (o.corners) { const cs = Math.round(8 * K); [[0, 0], [sw - cs, 0], [0, sh - cs], [sw - cs, sh - cs]].forEach(q => cx.fillRect(q[0], q[1], cs, cs)); }
+    if (o.wipeX != null) { const wx = Math.max(0, Math.round(o.wipeX * K) - sx); cx.fillRect(wx, 0, sw - wx, sh); }
+    whiten(cx, sw, sh, o);
     const b = await toBlob(c, FMT, QUAL);
     c.width = c.height = 0;
     return { blob: b, w: sw, h: sh };
@@ -159,8 +193,9 @@
         }
         if (cur && cur.opts.length < 4 && row.ink) {
           const i = cur.opts.length, gs = greenShare(A, L + 4, row.g0 + 2, div - 3, row.g1 - 1);
-          if (gs > .35) { if (cur.ans >= 0) warnings.push('Q' + cur.n + ' has two green options'); cur.ans = i; }
-          cur.opts.push(await crop(await getHi(), div + 3, row.g0, R - 2, row.g1));
+          const yel = DETECT_YELLOW && yellowShare(A, div + 4, row.g0 + 2, R - 4, row.g1 - 1) > .3;
+          if (gs > .35 || yel) { if (cur.ans >= 0) warnings.push('Q' + cur.n + ' has two highlighted options'); cur.ans = i; }
+          cur.opts.push(await crop(await getHi(), div + 3, row.g0, R - 2, row.g1, { untint: yel ? 'yellow' : false }));
         }
       }
       if (hi) hi.width = hi.height = 0;
@@ -176,13 +211,158 @@
     return { title: '', questions: list, parts, warnings };
   }
 
+  // ================= "card" PDFs (typed paper: rounded question cards, correct option highlighted green with a tick) =================
+  const CARD_LV = { lo: 70, hi: 232 };
+  const Q_HEAD = /^Q\s*(\d{1,3})(?!\d)/;
+
+  // "Q" and its number can come out as two separate rows (Hindi pages)
+  function mergeQ(rows) {
+    const out = [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], n = rows[i + 1];
+      if (r.text === 'Q' && n && Math.abs(n.y - r.y) < 20 && /^\d/.test(n.text)) { out.push({ y: n.y, h: Math.max(r.h, n.h), text: 'Q' + n.text }); i++; } else out.push(r);
+    }
+    return out;
+  }
+
+  // x of the inner left / right border of the option boxes (columns that stay dark over 9 rows)
+  function findBorders(A, y) {
+    const W = A.w, H = A.h;
+    const cols = (a, b) => {
+      const hit = [];
+      for (let x = Math.floor(a); x <= Math.floor(b); x++) {
+        let n = 0;
+        for (let dy = -4; dy <= 4; dy++) { const yy = y + dy; if (yy >= 0 && yy < H && A.luma[yy * W + x] < 236) n++; }
+        if (n >= 8) hit.push(x);
+      }
+      return hit;
+    };
+    const L = cols(W * .044, W * .058), R = cols(W * .945, W * .960), mid = a => a.reduce((s, v) => s + v, 0) / a.length;
+    return { xl: L.length ? Math.round(mid(L)) : Math.round(W * .051), xr: R.length ? Math.round(mid(R)) : Math.round(W * .9496), ok: !!(L.length && R.length) };
+  }
+  // vertical extent of the option box that contains the label baseline y (scan the blank padding column just inside the left border)
+  function findBox(A, y, xl) {
+    const W = A.w, H = A.h, x = xl + 7, y0 = Math.max(0, Math.min(H - 1, Math.round(y - 3)));
+    let top = -1, bot = -1;
+    for (let yy = y0; yy > Math.max(0, y0 - 140); yy--) if (A.luma[yy * W + x] < 236) { top = yy; break; }
+    for (let yy = y0; yy < Math.min(H, y0 + 400); yy++) if (A.luma[yy * W + x] < 236) { bot = yy; break; }
+    return top >= 0 && bot > top ? { top, bot } : null;
+  }
+  // first y below the "Q1 Section name" header text (skips the header's own descenders)
+  function stemTopY(A, hy, x0, x1) {
+    const ink = yy => { for (let x = x0; x < x1; x += 2) if (A.luma[yy * A.w + x] < 200) return true; return false; };
+    let y = Math.round(hy), k = 0;
+    while (k < 14 && y < A.h - 1 && ink(y)) { y++; k++; }
+    return y + 2;
+  }
+  // last A,B,C,D chain of option-label rows: labs = [{L:'A', j:rowIndex}, ...]
+  function findChain(labs) {
+    for (let a = labs.length - 1; a >= 0; a--) {
+      if (labs[a].L !== 'A') continue;
+      const out = [labs[a].j]; let want = 'B';
+      for (let i = a + 1; i < labs.length && want; i++) if (labs[i].L === want) { out.push(labs[i].j); want = want === 'B' ? 'C' : want === 'C' ? 'D' : ''; }
+      if (out.length === 4) return out;
+    }
+    return null;
+  }
+  // fallback when the tick is not real text: strongly green pixels at the right end of the option box
+  function tickByColor(A, xr, b) {
+    let n = 0;
+    for (let y = b.top + 4; y < b.bot - 3; y += 2) for (let x = xr - 60; x < xr - 6; x += 2) {
+      const k = (y * A.w + x) * 4, r = A.d[k], g = A.d[k + 1], bl = A.d[k + 2];
+      if (g > 110 && r < 90 && bl < 130 && g - r > 50) n++;
+    }
+    return n >= 12;
+  }
+  // "AnswerKey1B2A3C..." -> {1:1, 2:0, 3:2, ...}
+  function keyFromText(t) {
+    const out = {}, s = String(t || '').replace(/\s+/g, '').replace(/^.*?answerkey/i, ''), re = /(\d{1,3})([A-D])/g;
+    let m; while ((m = re.exec(s))) out[+m[1]] = 'ABCD'.indexOf(m[2]);
+    return out;
+  }
+
+  async function parseCards(pdf, from, to, onProgress) {
+    const warnings = [], qs = {}, keys = [], total = to - from + 1;
+    let webpOk = true;
+    for (let p = from; p <= to; p++) {
+      const page = await pdf.getPage(p), vp = page.getViewport({ scale: SCALE });
+      const items = (await page.getTextContent()).items, rows = mergeQ(textLines(items, vp, 7));
+      const flat = rows.map(r => r.text).join('').replace(/\s+/g, '');
+      if (/answerkey/i.test(flat) && /\d+[A-D]\d+[A-D]/.test(flat)) keys.push(flat);
+      const heads = []; rows.forEach((r, i) => { if (Q_HEAD.test(r.text)) heads.push(i); });
+      if (!heads.length) { page.cleanup(); onProgress && onProgress(p - from + 1, total); continue; }
+      const ticks = items.filter(it => /[\u2713\u2714]/.test(it.str || '')).map(it => vp.convertToViewportPoint(it.transform[4], it.transform[5])[1]);
+      const canvas = document.createElement('canvas'); canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+      await page.render({ canvasContext: canvas.getContext('2d', { willReadFrequently: true }), viewport: vp }).promise;
+      const A = analysePage(canvas);
+      let hi = null; const getHi = async () => hi || (hi = await renderHi(page));
+      let B = null;
+      for (let hn = 0; hn < heads.length; hn++) {
+        const hr = heads[hn], end = hn + 1 < heads.length ? heads[hn + 1] : rows.length, head = rows[hr];
+        const n = +Q_HEAD.exec(head.text)[1], sec = head.text.replace(/^Q\s*\d+\s*/, '').replace(/\s+/g, ' ').trim();
+        const labs = []; for (let j = hr + 1; j < end; j++) { const m = /^([A-D])\./.exec(rows[j].text); if (m) labs.push({ L: m[1], j }); }
+        const chain = findChain(labs);
+        if (!chain) { warnings.push('Q' + n + ': options A-D not found'); continue; }
+        if (!B) B = findBorders(A, Math.round(rows[chain[0]].y - 3));
+        const boxes = chain.map(j => findBox(A, rows[j].y, B.xl));
+        if (boxes.some(b => !b)) { warnings.push('Q' + n + ': option boxes not found'); continue; }
+        if (qs[n]) warnings.push('Q' + n + ' found twice');
+        const cur = qs[n] = { n, sec, opts: [], ans: -1, part: '' };
+        const sTop = stemTopY(A, head.y, B.xl + 10, B.xr - 10);
+        cur.stem = await crop(await getHi(), B.xl - 3, sTop, B.xr + 3, boxes[0].top - 3, CARD_LV);
+        if (cur.stem.blob && cur.stem.blob.type !== FMT) webpOk = false;
+        let ans = boxes.findIndex(b => ticks.some(t => t > b.top && t < b.bot));
+        if (ans < 0) ans = boxes.findIndex(b => tickByColor(A, B.xr, b));
+        cur.ans = ans;
+        for (let k = 0; k < 4; k++) {
+          const b = boxes[k];
+          cur.opts.push(await crop(await getHi(), B.xl + 3, b.top + 2, B.xr - 3, b.bot - 2, { untint: 'any', corners: true, wipeX: k === ans ? B.xr - 50 : null, lo: CARD_LV.lo, hi: CARD_LV.hi }));
+        }
+      }
+      if (hi) hi.width = hi.height = 0;
+      canvas.width = canvas.height = 0; page.cleanup();
+      onProgress && onProgress(p - from + 1, total);
+    }
+    const list = Object.keys(qs).map(Number).sort((a, b) => a - b).map(n => qs[n]);
+    // answer key page (text) = second opinion on the highlighted option
+    const key = keys.length ? keyFromText(keys[keys.length - 1]) : {};
+    if (!Object.keys(key).length) warnings.push('Answer key page not found: answers come from the highlighted option only');
+    list.forEach(q => {
+      const k = key[q.n];
+      if (k != null) { if (q.ans < 0) q.ans = k; else if (q.ans !== k) warnings.push('Q' + q.n + ': highlighted option is ' + 'ABCD'[q.ans] + ' but the answer key says ' + 'ABCD'[k]); }
+      if (q.opts.length < 4) warnings.push('Q' + q.n + ' has ' + q.opts.length + ' options');
+      if (q.ans < 0) warnings.push('Q' + q.n + ': answer not found');
+    });
+    const parts = []; let last = null;
+    list.forEach(q => { if (q.sec && q.sec !== last) { parts.push({ code: String(parts.length + 1), name: q.sec, first: q.n }); last = q.sec; } });
+    parts.forEach((pr, i) => { pr.from = pr.first; pr.to = i + 1 < parts.length ? parts[i + 1].first - 1 : (list.length ? list[list.length - 1].n : pr.first); });
+    if (!webpOk) warnings.push('This browser cannot create WebP images. Use Chrome or Edge.');
+    return { title: '', questions: list, parts, warnings };
+  }
+
+  // which layout is this PDF? 'sheet' = candidate response sheet (Q.No tables), 'cards' = typed paper with rounded question cards
+  async function detectFormat(pdf) {
+    for (let p = 1; p <= Math.min(pdf.numPages, 6); p++) {
+      const page = await pdf.getPage(p), vp = page.getViewport({ scale: SCALE });
+      const rows = mergeQ(textLines((await page.getTextContent()).items, vp, 7));
+      page.cleanup();
+      if (rows.some(r => /Q\.?\s*No\s*:?\s*\d+/i.test(r.text))) return 'sheet';
+      if (rows.some(r => Q_HEAD.test(r.text)) && rows.some(r => /^[A-D]\./.test(r.text))) return 'cards';
+    }
+    return 'sheet';
+  }
+  async function parseAuto(pdf, from, to, fmt, onProgress) {
+    fmt = fmt || await detectFormat(pdf);
+    return fmt === 'cards' ? parseCards(pdf, from, to, onProgress) : parseRange(pdf, from, to, onProgress);
+  }
+
   // single-paper entry (buf = ArrayBuffer of one paper)
   async function parse(buf, onProgress) {
     await ensurePdfJs();
     const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
     let title = '';
     try { const m = await pdf.getMetadata(); title = (m.info && m.info.Title) || ''; } catch (e) { }
-    const r = await parseRange(pdf, 1, pdf.numPages, onProgress);
+    const r = await parseAuto(pdf, 1, pdf.numPages, null, onProgress);
     r.title = title;
     try { pdf.destroy(); } catch (e) { }
     return r;
@@ -222,7 +402,18 @@
   }
   function findTime(t) {
     const m = /(\d{1,2})\s*[:.]\s*(\d{2})\s*(AM|PM)/i.exec(String(t || ''));
-    return m ? (+m[1]) + ':' + m[2] + ' ' + m[3].toUpperCase() : '';
+    return m ? String(+m[1]).padStart(2, '0') + ':' + m[2] + ' ' + m[3].toUpperCase() : '';
+  }
+  function timeMin(t) {
+    const m = /(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(String(t || '')); if (!m) return 0;
+    return ((+m[1] % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0)) * 60 + +m[2];
+  }
+  // exam name from the cover page: "SSC CGL 2026" + "...Tier-I"
+  function findExam(cover) {
+    const lines = String(cover || '').split('\n').map(x => x.trim()).filter(Boolean), first = lines[0] || '';
+    const tier = /Tier[-\s]?(I{1,3}|\d)/i.exec(lines.slice(0, 4).join(' '));
+    if (!first || first.length > 60 || /\d{1,2}\s*[\/\-.]\s*\d/.test(first)) return '';
+    return (first + (tier ? ' Tier-' + tier[1].toUpperCase() : '')).trim();
   }
   const dkey = d => d ? d.y * 10000 + d.m * 100 + d.d : 0;
 
@@ -257,14 +448,15 @@
     return out;
   }
 
-  // quick text-only pass over the whole compilation: finds every paper and its date / shift
+  // quick text-only pass over the whole compilation: finds every paper and its date / time / shift
   async function scan(pdf, onProgress) {
-    const pages = [];
+    const fmt = await detectFormat(pdf), pages = [];
     for (let p = 1; p <= pdf.numPages; p++) {
       const page = await pdf.getPage(p), vp = page.getViewport({ scale: SCALE });
-      const tl = textLines((await page.getTextContent()).items, vp);
+      const items = (await page.getTextContent()).items;
+      const tl = fmt === 'cards' ? mergeQ(textLines(items, vp, 7)) : textLines(items, vp);
       const qnos = [];
-      tl.forEach(t => { const m = /Q\.?\s*No\s*:?\s*(\d+)/i.exec(t.text); if (m) qnos.push(+m[1]); });
+      tl.forEach(t => { const m = fmt === 'cards' ? Q_HEAD.exec(t.text) : /Q\.?\s*No\s*:?\s*(\d+)/i.exec(t.text); if (m) qnos.push(+m[1]); });
       pages.push({ p, qnos, text: tl.map(t => t.text).join('\n').slice(0, 4000) });
       page.cleanup();
       onProgress && onProgress(p, pdf.numPages);
@@ -273,17 +465,26 @@
     const ol = await outlineTitles(pdf), d0 = ol.filter(o => o.depth === 0);
     const useOl = d0.length >= papers.length * .8 && d0.length <= papers.length * 1.3;
     papers.forEach(pp => {
+      pp.fmt = fmt;
       const a = Math.max(pp.start, pp.firstQ - 2), b = Math.min(pp.end, pp.firstQ + 1);
       const txt = pages.filter(g => g.p >= a && g.p <= b).map(g => g.text).join('\n');
-      pp.date = findDate(txt); pp.shift = findShift(txt); pp.time = findTime(txt);
-      pp.key = pp.date && (pp.shift || pp.time) ? dkey(pp.date) + '|' + (pp.shift || pp.time) : '';
+      const cover = pages.filter(g => g.p >= pp.start && g.p <= pp.firstQ && /About this Paper/i.test(g.text)).map(g => g.text)[0] || '';
+      pp.date = findDate(txt); pp.shift = findShift(txt); pp.time = findTime(txt); pp.exam = findExam(cover);
       const hit = useOl ? d0.filter(o => o.page >= pp.start && o.page <= pp.firstQ).pop() : null;
       pp.outline = hit ? hit.title.trim() : '';
     });
+    // no "Shift n" printed: number the shifts of each day by start time
+    const byDay = {};
+    papers.forEach(pp => { if (pp.date && pp.time && !pp.shift) (byDay[dkey(pp.date)] = byDay[dkey(pp.date)] || []).push(pp); });
+    Object.keys(byDay).forEach(k => {
+      const ts = Array.from(new Set(byDay[k].map(pp => timeMin(pp.time)))).sort((x, y) => x - y);
+      byDay[k].forEach(pp => { pp.shift = ts.indexOf(timeMin(pp.time)) + 1; });
+    });
+    papers.forEach(pp => { pp.key = pp.date && (pp.time || pp.shift) ? dkey(pp.date) + '|' + (pp.time ? timeMin(pp.time) : pp.shift) : ''; });
     return papers;
   }
 
-  window.PaperCore = { parse, parseRange, openPdf, scan, FMT, _t: { findDate, findShift, findTime, splitPapers } };
+  window.PaperCore = { parse, parseRange, parseCards, parseAuto, detectFormat, openPdf, scan, FMT, _t: { findDate, findShift, findTime, timeMin, findExam, splitPapers, findBorders, findBox, stemTopY, findChain, keyFromText, mergeQ } };
 })();
 // ================= Admin UI: tests from a paper PDF =================
 (function () {
@@ -510,9 +711,9 @@
   }
   const autoTitle = (r, i, prefix) => {
     if (!prefix && r.outline) return r.outline;
-    const bits = [prefix, fmtDate(r.date), r.shift ? 'Shift ' + r.shift : (r.time || '')].filter(Boolean);
+    const bits = [prefix || r.exam, fmtDate(r.date), r.time || (r.shift ? 'Shift ' + r.shift : '')].filter(Boolean);
     if (!fmtDate(r.date) && !r.shift && !r.time) bits.push('Paper ' + (i + 1));
-    return bits.join(' – ');
+    return bits.join(' ');
   };
 
   $('bk-scan').onclick = async () => {
@@ -556,7 +757,7 @@
       '<div class="trow" style="align-items:center;gap:8px;flex-wrap:wrap">' +
       '<label style="white-space:nowrap"><input type="checkbox" class="bk-on" id="bk-on' + i + '" checked style="width:auto"> <b>' + (i + 1) + '</b></label>' +
       '<input type="text" id="bk-t' + i + '" value="' + E(autoTitle(r, i, '')) + '" style="flex:1;min-width:220px;width:auto">' +
-      '<small style="color:var(--muted)">pp. ' + r.start + '–' + r.end + ' · Q' + r.nq + ' · ' + (fmtDate(r.date) || 'date ?') + ' · ' + (r.shift ? 'Shift ' + r.shift : (r.time || 'shift ?')) + (hasHiPdf ? ' · Hindi ' + (r.hi ? '✓' : '✗') : '') + '</small>' +
+      '<small style="color:var(--muted)">pp. ' + r.start + '–' + r.end + ' · Q' + r.nq + ' · ' + (fmtDate(r.date) || 'date ?') + ' · ' + ((r.shift ? 'Shift ' + r.shift : '') + (r.time ? ' ' + r.time : '') || 'shift ?') + (hasHiPdf ? ' · Hindi ' + (r.hi ? '✓' : '✗') : '') + '</small>' +
       '<span id="bk-s' + i + '" style="font-size:12px"></span></div>').join('');
     $('bk-work').innerHTML =
       (warn.length ? '<div style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.5);border-radius:10px;padding:10px;margin:10px 0;font-size:13px"><b>Please check:</b><br>' + warn.map(E).join('<br>') + '</div>' : '') +
@@ -617,7 +818,7 @@
     if (!title) throw new Error('title is empty');
     if (o.doFull && await titleExists(title)) return 'skip';
     say('reading English...');
-    const en = await PaperCore.parseRange(B.enPdf, r.start, r.end, (d, t) => say('English ' + d + '/' + t));
+    const en = await PaperCore.parseAuto(B.enPdf, r.start, r.end, r.fmt, (d, t) => say('English ' + d + '/' + t));
     const qs = en.questions;
     if (!qs.length) throw new Error('no questions found in pages ' + r.start + '–' + r.end);
     const issues = en.warnings.slice();
@@ -625,7 +826,7 @@
     let hi = null;
     if (r.hi && B.hiPdf) {
       say('reading Hindi...');
-      const h = await PaperCore.parseRange(B.hiPdf, r.hi.start, r.hi.end, (d, t) => say('Hindi ' + d + '/' + t));
+      const h = await PaperCore.parseAuto(B.hiPdf, r.hi.start, r.hi.end, r.hi.fmt, (d, t) => say('Hindi ' + d + '/' + t));
       h.warnings.forEach(w => issues.push('Hindi: ' + w));
       if (h.questions.length !== qs.length) issues.push('Hindi has ' + h.questions.length + ' questions, English has ' + qs.length + ': Hindi skipped for this paper');
       else {
